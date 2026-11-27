@@ -1,4 +1,4 @@
-# MPC Looper 0.7.1
+# MPC Looper 0.7.2
 
 A four-loop stereo looper for live performance and production on MPC Standalone.
 Record on the MPC beat/bar grid, build layers with overdub, and take each loop
@@ -18,12 +18,12 @@ builds are provided. **Version 0.6.1 tested on MPC Key 61 / MPC OS 3.10.1:**
 recording, overdub and project save/reload, confirmed by the author on
 2026-11-27. Gen2 and 2 GB MPC One hardware validation remain pending.
 
-Version 0.7.1 is a local playback/accuracy test build with offline validation; the
+Version 0.7.2 is a local playback/accuracy test build with offline validation; the
 0.6.1 hardware confirmation does not certify this newer build.
 
 ## Install
 
-Extract `mpc-looper-0.7.1-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.7.2-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -48,8 +48,8 @@ have separate effects on their later MPC audio tracks.
 ## Pedal controls
 
 Each column has CLEAR, UNDO, a vertical volume fader, a 90 x 90 STOP button with its unchanged 16-pixel square icon
-and a large triangle/circle REC/PLAY control. A playback menu sits below UNDO,
-aligned to its left edge. There are no TRACK controls or
+and a large triangle/circle REC/PLAY control. Three round playback controls surround REC/PLAY: direction above left,
+Half below left and Double below right. Each is 60 x 60 pixels (STOP is 90 x 90). There are no TRACK controls or
 text captions inside the round transport controls. Play and Rec symbols have nominal 22-pixel dimensions; Stop is reduced
 to 16 pixels within its smaller button. Q1/LEVEL captions are removed.
 
@@ -319,8 +319,8 @@ On a fresh instance, older projects without a saved ceiling use the 0 dB maximum
 
 Published releases: https://github.com/sttm/mpc-looper/releases
 
-This local 0.7.1 test build is supplied as `mpc-looper-0.7.1-mpc.zip`, containing
-both ARM architectures inside the VST2 Plugins layout. No 0.7.1 public release
+This local 0.7.2 test build is supplied as `mpc-looper-0.7.2-mpc.zip`, containing
+both ARM architectures inside the VST2 Plugins layout. No 0.7.2 public release
 or catalog update is claimed. Preserve the full Content folder during updates.
 
 ## 0.6.2 performance changes
@@ -339,15 +339,16 @@ not rewritten. The change-filtered host notification worker stays at 20 Hz.
 Identical PNGs share one image path, preserving pixels, animation frames,
 layout and orange Q-Link bounds. Fixed audio cache budget stays 16 MiB.
 
-## 0.7.1 playback menu and accuracy
+## 0.7.2 playback menu and accuracy
 
-Each loop's button below UNDO opens a native menu: Normal, Half, Double,
-Reverse, Reverse Half and Reverse Double. Half/Double multiply the playback
+Each loop has three direct buttons. The arrow toggles forward/reverse without
+changing speed. Minus selects Half, plus selects Double; pressing the already
+active speed button returns to 1x. Speed changes preserve direction. Half/Double multiply the playback
 rate by 0.5/2; Sync also follows host BPM. With Sync and Warp enabled, pitch is
 preserved; otherwise playback speed changes pitch. Reverse changes direction.
 Changes use a short crossfade. The stored recording is not modified.
 
-The menu is disabled during armed capture, REC, armed overdub, OVERDUB and
+The playback buttons are disabled during armed capture, REC, armed overdub, OVERDUB and
 completion of the last overdub write. Core checks also reject automation in
 those states. Return to Normal before recording or overdubbing; SET NORMAL
 indicates a blocked edit request. A stopped non-empty loop can still start
@@ -355,7 +356,7 @@ playing with its chosen playback mode.
 
 All original 94 parameter IDs/order are retained. Playback modes 94..97 and
 read-only edit locks 98..101 are appended. Old session backups default these
-modes to Normal. New modes are saved with the project/session. Native overlay
+modes to Normal. New modes are saved with the project/session. Native value-overlay
 serialization preserves the SDK's intentional duplicate version keys.
 
 Offline tests cover 27 exact capture/grid/WAV scenarios, all six playback modes
@@ -366,9 +367,13 @@ still requires a hardware loopback measurement; no guessed offset is applied.
 
 This local test build has not been published or device-verified.
 
-## 0.7.1 native menu fix
+## 0.7.2 direct playback controls
 
-Native menus now receive explicit choice labels via skin replacementStrings.
-This fixes the empty L1..L4 menu opened by the 1x button; the six playback
-choices and DSP behavior are unchanged. Packaging checks every discrete
-parameter's skin labels against the actual native plugin schema.
+The FX popup is replaced by three round buttons with arrow, minus and plus
+icons. Reverse preserves Half/Double and speed changes preserve direction.
+Active speed is highlighted; the reverse arrow points left. During edits,
+dim artwork replaces clickable controls; core edit locks remain unchanged.
+All buttons write the existing six-state parameter directly, so no additional
+parameters, proxy state, DSP work or continuously animated graphics are added.
+Native choice labels from 0.7.1 are retained. Packaging checks all 72 button
+transitions, direction/speed independence, edit-lock visibility and geometry.

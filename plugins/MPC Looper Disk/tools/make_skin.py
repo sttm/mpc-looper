@@ -120,14 +120,34 @@ for key,value in fader_focus:
 definitions.append(('looper fader',ui.component_definition(ui.control_actions('looper level editor'),[
  fader_focus,entry('fader','Knob',ui.knob_filmstrip_data('fader.png',FADER_FRAMES,'Vertical'),'0 0 60 150')
 ],'00000000')))
-for disabled in (False,True):
- sheet=Image.new('RGB',(56,48*6),CARD)
- for mode,title in enumerate(('1x','1/2','2x','REV','R1/2','R2x')):
-  tile=button_material.resize((56,48),Image.Resampling.LANCZOS);draw=ImageDraw.Draw(tile)
-  text(draw,(28,24),title,16,MUTED if disabled else WHITE,'mm');sheet.paste(tile,(0,48*mode))
- sheet.save(S/('fx_disabled.png' if disabled else 'fx.png'))
-definitions.append(('looper fx menu',ui.overlay_component('MenuOverlay',ui.menu_overlay_data(),'ff0a0d12')))
-definitions.append(('looper fx',ui.component_definition([ui.action('Mouse Down','Show Overlay','Data','looper fx menu'),ui.action('Enter Pressed','Show Overlay','Data','looper fx menu')],[entry('fx art','Image',O(('version',2),('imageType','FilmStrip'),('colour','00000000'),('image','fx.png'),('numFrames',6),('handleName','Data'),('animated',False)),'0 0 56 48')],'00000000')))
+# Three direct playback controls reuse the canonical six-state FX parameter.
+# No proxy parameters or audio-thread command logic: native radio buttons write
+# a complete target mode, with only the current mode's controls visible.
+FX_POS={'direction':(8,375),'half':(8,475),'double':(227,475)}
+def fx_art(kind,mode,locked=False):
+ reverse=mode>=3;speed=mode%3
+ active=reverse if kind=='direction' else speed==(1 if kind=='half' else 2)
+ state=('reverse' if reverse else 'forward') if kind=='direction' else ('on' if active else 'off')
+ name=f'fx_{kind}_{state}'+('_locked' if locked else '')+'.png'
+ if name in assets:return name
+ im=Image.new('RGBA',(120,120),(0,0,0,0));mask=Image.new('L',(104,104));ImageDraw.Draw(mask).ellipse((0,0,103,103),fill=255)
+ im.paste(pad_tiles[3].resize((104,104),Image.Resampling.LANCZOS),(8,8),mask)
+ q=ImageDraw.Draw(im);color=MUTED if locked else AMBER if kind=='direction' and reverse else GREEN if active else WHITE
+ if active and not locked:q.ellipse((20,20,100,100),outline=color,width=3)
+ if kind=='direction':
+  q.line((40,60,80,60),fill=color,width=5)
+  q.line((55,45,40,60,55,75) if reverse else (65,45,80,60,65,75),fill=color,width=5)
+ else:
+  q.line((43,60,77,60),fill=color,width=5)
+  if kind=='double':q.line((60,43,60,77),fill=color,width=5)
+ im=im.resize((60,60),Image.Resampling.LANCZOS);im.save(S/name);assets[name]=im
+ return name
+
+def fx_target(kind,mode):
+ reverse=mode//3;speed=mode%3
+ if kind=='direction':return (1-reverse)*3+speed
+ target=1 if kind=='half' else 2
+ return reverse*3+(0 if speed==target else target)
 main,d=panel('')
 children=[image('main.png','0 0 1280 628')]
 text(d,(470,27),'BPM',15,MUTED);children.append(label('tempo',9,'390 11 85 37',25))
@@ -165,10 +185,13 @@ for n in range(4):
        for j,(c,e) in enumerate(b):
         if c=='justification':b[j]=(c,'right verticallyCentred')
  children.append(gain)
- children.append(entry('play fx '+str(n),'looper fx',O(('version',1),('handleName','Data')),f'{x+20} 300 56 48',94+n,conds=[f'IndexedEnabling/0/2/Parameter {98+n}']))
- children.append(image('fx_disabled.png',f'{x+20} 300 56 48',94+n,6))
- # Put disabled art behind the enabled launcher (Images do not handle touches).
- children[-2],children[-1]=children[-1],children[-2]
+ for mode in range(6):
+  for kind,(dx,dy) in FX_POS.items():
+   bounds=f'{x+dx} {dy} 60 60'
+   art=fx_art(kind,mode);dim=fx_art(kind,mode,True)
+   current=f'IndexedEnabling/{mode}/6/Parameter {94+n}'
+   children.append(entry(f'fx {n} {mode} {kind}','Button',ui.button_data(art,art,fx_target(kind,mode),6),bounds,94+n,conds=[current,f'IndexedEnabling/0/2/Parameter {98+n}']))
+   children.append(entry(f'fx locked {n} {mode} {kind}','Image',O(('version',2),('imageType','Regular'),('colour','00000000'),('image',dim)),bounds,conds=[current,f'IndexedEnabling/1/2/Parameter {98+n}']))
  children.append(image('pedal.png',f'{x+73} 375 150 150',idx(n,8),13))
  children.append(entry('rec'+str(n),'Button',ui.button_data('pedal_on.png','pedal_off.png',1,2),f'{x+73} 375 150 150',idx(n,0)))
 children.append(btn('allplay','ALL PLAY','20 551 235 50',4,accent=True))
@@ -277,9 +300,10 @@ for n in range(4):
  x=20+n*315;frame=(3,5,4,0)[n];preview.paste(state.crop((0,frame*36,145,(frame+1)*36)),(x+20,140))
  pd=ImageDraw.Draw(preview);text(pd,(x+175,147),'4 bars',19);text(pd,(x+285,362),'0.0 dB',20,WHITE,'rm')
  for fname,px,py in [(f'select{n}_{"on" if n==1 else "off"}.png',x+20,97),(f'clear{n}_off.png',x+20,200),(f'undo{n}_off.png',x+20,244),(f'stop{n}_off.png',x+103,283)]:preview.paste(assets[fname],(px,py))
- preview.paste(Image.open(S/'fx.png').crop((0,0,56,48)),(x+20,300))
  preview.paste(fader.crop((0,(FADER_FRAMES-1)*150,60,FADER_FRAMES*150)),(x+200,200))
  preview.paste(pedal.crop((0,frame*150,150,(frame+1)*150)),(x+73,375));preview.paste(assets['pedal_off.png'],(x+73,375),assets['pedal_off.png'])
+ for kind,(dx,dy) in FX_POS.items():
+  tile=assets[fx_art(kind,(0,0,4,2)[n],n==1)];preview.paste(tile,(x+dx,dy),tile)
  p=(192,104,0,0)[n];preview.paste(progress.crop((0,p*12,255,(p+1)*12)),(x+20,176))
 for fname,x,y in [('allplay_off.png',20,551),('allstop_off.png',270,551),('sync_off.png',535,551),('warp_off.png',690,551),('exportall_off.png',865,551),('save_off.png',1015,11)]:preview.paste(assets[fname],(x,y))
 for n in range(3):preview.paste(assets[f'quant{n}_{"on" if n==2 else "off"}.png'],(570+n*85,13))

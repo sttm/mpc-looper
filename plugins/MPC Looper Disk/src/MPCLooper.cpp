@@ -48,7 +48,7 @@ class MPCLooper final : public mpc::Plugin {
         explicit Reader(MPCLooper& owner):p(owner){p.readers_.fetch_add(1);engine=p.active_.load();}
         ~Reader(){p.readers_.fetch_sub(1);}
     };
-    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=701;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
+    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=702;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
     float faderCeiling()const{return getInt(FaderMax)?6.f:0.f;}
     void syncFaderUi(int n){
         bool previous=syncing_;syncing_=true;

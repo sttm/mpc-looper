@@ -1,4 +1,4 @@
-# MPC Looper 0.7.1 local validation
+# MPC Looper 0.7.2 local validation
 
 Local test build, 2026-11-27. Native/ARMv7 hard-float/AArch64 for MPC OS
 3.10.1+ and External Plugin Support. UID SnYq, manufacturer sttm. Original
@@ -26,8 +26,8 @@ immediate stop remain defaults. Orange Q-Link bounds retained.
   16 MiB. This is not an SD-card performance certification.
 - Integration tests cover Original versus Current Playback export (including
   Reverse Half with Sync Off), saved mode recall and actual level changes.
-- Native menu overlay serialization retains SDK duplicate version keys. Menu
-  is under UNDO, left-aligned; STOP remains centered over REC/PLAY.
+- Native value-overlay serialization retains SDK duplicate version keys.
+  Three round FX buttons surround REC/PLAY; STOP remains centered above it.
 - SDK package validator passes with 0 errors and 0 warnings.
 
 ## Retained optimization checks
@@ -63,3 +63,12 @@ was empty despite valid DSP choice parameters. The skin now includes all
 discrete labels from the plugin schema. Packaging rejects missing/mismatched
 labels. 0.7.0 DSP/ASan results above remain the baseline; no DSP logic changed.
 The corrected native menu still needs a device retest.
+
+## 0.7.2 direct buttons
+
+FX MenuOverlay removed. Three 60px round controls per loop operate on the same
+six-state parameter; no new parameters or DSP logic. Offline UI checks cover
+72 button transitions, independent speed/direction, toggle-to-1x, locked
+image-only states and non-overlapping transport touch bounds. Native UI draws
+shared cached sprites; no animation timer is added. Hardware touch/feedback
+still needs verification.

@@ -16,6 +16,7 @@ params=json.loads((ROOT/'build/params.json').read_text())['params']
 for p in params:
  if p.get('choices'):
   assert labels.get(f'Parameter {p["index"]}')==p['choices'], f'Missing choice labels for parameter {p["index"]}: {p["name"]}'
+subprocess.run([sys.executable,str(ROOT/'tests/ui_playback_test.py')],check=True)
 shutil.copy2(ROOT/'plugin.json',out/'plugin.json')
 if (out/'Plugin Skins').exists():shutil.rmtree(out/'Plugin Skins')
 shutil.copytree(ROOT/'skins',out/'Plugin Skins')
