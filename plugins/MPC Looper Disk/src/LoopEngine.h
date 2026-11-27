@@ -20,7 +20,7 @@ namespace loop4 {
 constexpr int Slots=4, Copies=3;
 constexpr unsigned MaxBars=32,MaxSourceSeconds=12288;
 constexpr size_t ProductionMemoryLimit=size_t(320)*1024*1024;
-enum State { Empty, Armed, Recording, Playing, Stopped, Overdub, Finishing, Busy, TooLong, Paused, MemoryFull, DiskError };
+enum State { Empty, Armed, Recording, Playing, Stopped, Overdub, Finishing, Busy, TooLong, Paused, MemoryFull, DiskError, EditLocked };
 enum Command : unsigned { Rec=1, Dub=2, Stop=4, Undo=8, Clear=16, Start=32, Launch=64 };
 struct Buffer {
     AudioMemory l,r;loopdisk::Stream* disk=nullptr;
@@ -39,6 +39,8 @@ struct Slot {
     double pos=0;unsigned written=0,targetLength=0,dubWritten=0,dubLength=0,dubStart=0;
     int plannedBars=0;double plannedBarBeats=4,dubBpm=120;bool boundary=true;
     std::unique_ptr<WarpPlayer> warpPlayer;float audibleWarp=0;double cachedRatio=-1,cachedSourceBpm=-1,cachedTempoKey=-1;int sincBand=0;
+    int fxMode=0;bool fxRejected=false,rendered=false;
+    unsigned fxFade=0;float fxFromL=0,fxFromR=0;
     bool singleButton=false,recToDub=true;
     bool loopSynced=true,playSingle=false;int stopTiming=0;
     bool playing=false,recording=false,dubbing=false,dubArmed=false,finishDub=false;
@@ -85,6 +87,16 @@ public:
     bool prefault(){bool worked=false;if(!memoryLimit_)return false;for(int n=0;n<activeSlots;++n)for(auto& b:slots[n].data){unsigned target=std::min(capacity,b.request.load());unsigned ready=b.ready.load();if(target>ready&&!b.denied.load()){worked=true;try{commit(b,std::min(target,ready+131072u));}catch(...){b.denied.store(true);memoryIssue_.store(true);}}}return worked;}
     size_t memoryBytes()const{return disk_?disk_->cacheBytes():allocated_.load();}
     bool takeMemoryIssue(){return memoryIssue_.exchange(false);}
+    static double fxSpeed(int mode){return mode%3==1?.5:mode%3==2?2.:1.;}
+    bool fxLocked(int n)const{const auto& s=slots[n];return s.recording||s.armRecord||s.dubbing||s.dubArmed;}
+    bool playFx(int n,int mode){
+        mode=std::clamp(mode,0,5);auto& s=slots[n];if(mode==s.fxMode)return true;
+        if(fxLocked(n))return false;
+        if(s.current>=0&&s.rendered&&((mode>=3)!=(s.fxMode>=3)))s.pos=AudioSource::wrap(s.data[s.current].length-1-s.pos,s.data[s.current].length);
+        s.fxMode=mode;s.cachedTempoKey=-1;s.fxRejected=false;s.fxFromL=s.lastRenderedL;s.fxFromR=s.lastRenderedR;
+        s.fxFade=s.playing&&s.rendered?std::max(1u,unsigned(rate*.005)):0;
+        s.warpPlayer->suspend();s.audibleWarp=0;s.cacheCheck=0;return true;
+    }
     void recordAction(int n,int action){if(n>=0&&n<activeSlots){slots[n].singleButton=true;slots[n].recToDub=action==0;}}
     void clockRunning(bool running){clockRunning_=running;}
     bool takeEditEnded(){bool value=tempoEditEnded_;tempoEditEnded_=false;return value;}
@@ -135,7 +147,9 @@ public:
     void command(int n,unsigned bits,double beat,double bpm,double beatsPerBar,int quant,int bars,double gridBeat=std::numeric_limits<double>::quiet_NaN()) {
         if(n<0||n>=activeSlots)return;
         auto& s=slots[n];
-        busy_[n]=false;
+        busy_[n]=false;s.fxRejected=false;
+        bool edits=(bits&Dub)||((bits&Rec)&&(s.current<0||(s.playing&&s.singleButton)));
+        if(s.fxMode&&edits){s.fxRejected=true;bits&=~unsigned(Rec|Dub);}
         if(!std::isfinite(gridBeat))gridBeat=beat;
         if(!s.loopSynced)quant=0;
         double deadline=beat+boundary(gridBeat,beatsPerBar,quant)-gridBeat;
@@ -233,10 +247,10 @@ public:
             double tempoKey=sync_?tempo_:0;
             if(b.bpm!=s.cachedSourceBpm||tempoKey!=s.cachedTempoKey){
                 s.cachedSourceBpm=b.bpm;s.cachedTempoKey=tempoKey;
-                s.cachedRatio=sync_?tempo_/b.bpm:1;s.sincBand=SincTable::band(s.cachedRatio);
+                s.cachedRatio=(sync_?tempo_/b.bpm:1)*fxSpeed(s.fxMode);s.sincBand=SincTable::band(s.cachedRatio);
             }
             double ratio=s.cachedRatio;
-            AudioSource source=b.source();float renderedL,renderedR;
+            AudioSource source=b.source();source.reverse=s.fxMode>=3;float renderedL,renderedR;
             if(!s.playing&&s.gate<=0&&!s.dubbing){s.warpPlayer->suspend();s.pos=AudioSource::wrap(s.pos+ratio,b.length);continue;}
             bool wantsWarp=warp_&&std::fabs(ratio-1)>1e-8;
             float wanted=wantsWarp?1.f:0.f;
@@ -248,7 +262,7 @@ public:
                 unsigned ahead=spectral?s.warpPlayer->lookAhead(ratio):unsigned(std::ceil(64*ratio))+32;
                 unsigned first=unsigned(AudioSource::wrap(std::floor(s.pos)-behind,b.length));
                 s.sourceReady=source.ready(first,std::min(b.length,behind+ahead));
-                b.disk->requestCursor(unsigned(s.pos));if(!s.sourceReady){disk_->miss();s.warpPlayer->suspend();}
+                b.disk->requestCursor(unsigned(source.reverse?AudioSource::wrap(b.length-1-s.pos,b.length):s.pos),source.reverse);if(!s.sourceReady){disk_->miss();s.warpPlayer->suspend();}
             }
             if(!s.sourceReady){
                 s.diskFade=std::max(0.f,s.diskFade-float(1/(rate*.005)));renderedL=s.lastRenderedL;renderedR=s.lastRenderedR;
@@ -259,7 +273,9 @@ public:
                     if(s.audibleWarp<1){float rawL,rawR;SincTable::read(source,s.pos,s.sincBand,rawL,rawR);
                         renderedL=rawL+(renderedL-rawL)*s.audibleWarp;renderedR=rawR+(renderedR-rawR)*s.audibleWarp;}
                 }else SincTable::read(source,s.pos,s.sincBand,renderedL,renderedR);
-                s.lastRenderedL=renderedL;s.lastRenderedR=renderedR;s.diskFade=std::min(1.f,s.diskFade+float(1/(rate*.005)));
+                if(s.fxFade){float mix=1-float(s.fxFade)/std::max(1u,unsigned(rate*.005));
+                    renderedL=s.fxFromL+(renderedL-s.fxFromL)*mix;renderedR=s.fxFromR+(renderedR-s.fxFromR)*mix;--s.fxFade;}
+                s.lastRenderedL=renderedL;s.lastRenderedR=renderedR;s.rendered=true;s.diskFade=std::min(1.f,s.diskFade+float(1/(rate*.005)));
             }
             if(s.dubbing){auto& w=s.data[s.work];unsigned dest=(s.dubStart+s.dubWritten)%s.dubLength;
                 const float addL=s.finishDub?0:inL,addR=s.finishDub?0:inR;
@@ -292,7 +308,7 @@ public:
     View view(int n)const {const auto& s=slots[n];View v;
         v.frames=s.current>=0?s.data[s.current].length:0;v.bpm=s.current>=0?s.data[s.current].bpm:120;
         v.progress=s.recording?float(s.written)/std::max(1u,s.targetLength):v.frames?float(s.pos)/v.frames:0;
-        v.state=(diskError_[n]||s.writeFailed)?DiskError:memoryLimited_[n]?MemoryFull:tooLong_[n]?TooLong:busy_[n]?Busy:s.armRecord||s.dubArmed?Armed:s.recording?Recording:s.dubbing?(s.finishDub?(s.singleButton?(s.stopAfter?Stopped:s.undoAfter?Finishing:Playing):Finishing):Overdub):s.current<0?Empty:s.playing?Playing:Stopped;
+        v.state=(diskError_[n]||s.writeFailed)?DiskError:memoryLimited_[n]?MemoryFull:tooLong_[n]?TooLong:s.fxRejected?EditLocked:busy_[n]?Busy:s.armRecord||s.dubArmed?Armed:s.recording?Recording:s.dubbing?(s.finishDub?(s.singleButton?(s.stopAfter?Stopped:s.undoAfter?Finishing:Playing):Finishing):Overdub):s.current<0?Empty:s.playing?Playing:Stopped;
         if(transportIntent_[n]>=0&&s.current>=0)v.state=Armed;
         if(!clockRunning_&&!memoryLimited_[n]&&!diskError_[n]&&!s.writeFailed&&(s.playing||s.recording))v.state=Paused;
         return v;
@@ -333,7 +349,7 @@ private:
     bool measureLaunch_=false;
     double tempo_=120;bool sync_=false,warp_=false,tempoEditEnded_=false,clockRunning_=true;
     float clockGate_=1,lastMixL_=0,lastMixR_=0;
-    static void clearSlot(Slot& s){s.undo=s.current;s.undoValid=s.current>=0;s.current=s.work=-1;s.pos=s.written=0;s.playing=false;s.published.store(-1);s.clearPending=false;}
+    static void clearSlot(Slot& s){s.undo=s.current;s.undoValid=s.current>=0;s.current=s.work=-1;s.pos=s.written=0;s.playing=false;s.published.store(-1);s.clearPending=false;s.rendered=false;}
     void activateSingle(int target,bool cancelPending=true){
         if(!slots[target].playSingle)return;
         for(int n=0;n<activeSlots;++n)if(n!=target&&slots[n].playSingle){

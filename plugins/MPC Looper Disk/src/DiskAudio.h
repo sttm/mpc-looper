@@ -66,7 +66,7 @@ struct Stream {
  Store* store=nullptr;Track* track=nullptr;unsigned buffer=0;
  std::atomic<unsigned> generation{0},done{0},committed{0},failed{0},saved{0};
  std::atomic<unsigned> length{0},onsetStart{0},onsetCount{0},cursor{0},abortFence{0},abortGeneration{0};
- std::atomic<bool> active{false};
+ std::atomic<bool> active{false},backward{false};
  Frame* onset=nullptr;
  // Audio-only scratch: reset each callback; page pointers are protected by epoch.
  std::array<Page*,8> hot{};unsigned hotCount=0;
@@ -83,7 +83,7 @@ struct Stream {
  bool error()const noexcept{return generation.load()&&failed.load()==generation.load();}
  float sample(int channel,unsigned at) noexcept;
  bool available(unsigned first,unsigned count) noexcept;
- void requestCursor(unsigned at) noexcept{cursor.store(at);active.store(true);}
+ void requestCursor(unsigned at,bool reverse=false) noexcept{cursor.store(at);backward.store(reverse);active.store(true);}
 };
 struct Track {
  Store* store=nullptr;unsigned number=0;Frame* memory=nullptr;bool locked=false;
@@ -185,7 +185,7 @@ class Store {
   if(!free){Page* victim=nullptr;
    for(auto& p:t.pages)if(p.phase==Page::Ready){auto& owner=t.streams[p.buffer];bool pinned=p.index==0&&owner.generation.load()==p.generation;
     if(owner.active.load()&&owner.generation.load()==p.generation){unsigned pages=(owner.length.load()+ChunkFrames-1)/ChunkFrames;
-     if(pages){unsigned cursor=owner.cursor.load()/ChunkFrames;unsigned forward=(p.index+pages-cursor)%pages;pinned=pinned||forward<=2||forward==pages-1;}}
+     if(pages){unsigned cursor=owner.cursor.load()/ChunkFrames;unsigned forward=owner.backward.load()?(cursor+pages-p.index)%pages:(p.index+pages-cursor)%pages;pinned=pinned||forward<=2||forward==pages-1;}}
     if(!pinned&&(!victim||p.age<victim->age))victim=&p;}
    if(!victim)return false;
    unsigned at=unsigned(victim-t.pages.data());t.published[at].store(nullptr,std::memory_order_seq_cst);victim->retireEpoch=epoch_.load(std::memory_order_seq_cst);victim->phase=Page::Retired;reclaim(t);if(victim->phase==Page::Free)free=victim;else return true;
@@ -204,7 +204,7 @@ class Store {
   for(auto& s:t.streams)if(s.complete()&&loadPage(t,s,s.generation.load(),0))return true;
   for(auto& s:t.streams)if(s.complete()&&s.active.load()){
    unsigned length=s.length.load();if(!length)continue;unsigned gen=s.generation.load(),cursor=s.cursor.load()%length;
-   for(int ahead=-1;ahead<=6;++ahead){int64_t at=int64_t(cursor)+int64_t(ahead)*ChunkFrames;at%=length;if(at<0)at+=length;
+   for(int ahead=-1;ahead<=6;++ahead){int64_t at=int64_t(cursor)+(s.backward.load()?-1:1)*int64_t(ahead)*ChunkFrames;at%=length;if(at<0)at+=length;
     if(loadPage(t,s,gen,unsigned(at)/ChunkFrames))return true;
    }
   }return false;

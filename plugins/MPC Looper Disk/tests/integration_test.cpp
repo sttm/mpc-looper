@@ -9,7 +9,7 @@ int main(){
     assert(root.filename()=="test-profile"||root.filename()=="sanitize-profile");
     std::filesystem::remove_all(root/"Content");
     AEffect effect{};MPCLooper plugin;plugin.effect_=&effect;plugin.host_=&host;
-    assert(plugin.numParams()==94&&plugin.getInt(ResumeMode)==0);
+    assert(plugin.numParams()==102&&plugin.getInt(ResumeMode)==0);
     for(int n=0;n<4;++n){assert(plugin.getInt(ix(n,LENGTH))==3);assert(plugin.getBool(LoopSyncFirst+n));assert(plugin.getInt(PlayModeFirst+n)==0&&plugin.getInt(StopModeFirst+n)==0);}
     std::array<float,128> l{},r{};float* channels[]={l.data(),r.data()};
     mpc::ProcessContext ctx{};ctx.inputs=channels;ctx.outputs=channels;ctx.numInputs=2;ctx.numOutputs=2;ctx.numFrames=128;ctx.sampleRate=8000;
@@ -197,6 +197,30 @@ int main(){
       float peak=0;for(float value:l)peak=std::max(peak,std::fabs(value));
       assert(std::fabs(peak-.1f*std::pow(10.f,db/20.f))<.0001f);
      }
+    }
+    // The wrapper rejects host-automation FX changes during capture and renders
+    // Current Playback FX to WAV even when global Sync Tempo is off.
+    {MPCLooper fx;fx.effect_=&effect;fx.host_=&host;fx.prepare(8000,128);auto t=ctx;t.transport={};
+     fx.set(Monitor,0);fx.set(Quantize,0);fx.set(RecAction,1);fx.set(ix(0,LENGTH),0);
+     auto blocks=[&](int count,float input){for(int b=0;b<count;++b){l.fill(input);r.fill(-input);audioCallback=true;fx.process(t);audioCallback=false;}};
+     fx.set(FxFirst,1);fx.set(ix(0,REC),1);blocks(20,0);
+     assert(fx.getInt(ix(0,STATUS))==loop4::EditLocked&&fx.getInt(FxFirst)==1);
+     fx.set(FxFirst,0);fx.set(ix(0,REC),1);blocks(4,.2f);
+     fx.set(FxFirst,3);blocks(4,-.3f);assert(fx.getInt(FxFirst)==0&&fx.getBool(FxLockFirst));
+     fx.set(ix(0,REC),1);blocks(1,0);
+     for(int i=0;i<300;++i){blocks(1,0);std::vector<uint8_t> state;fx.saveExtraState(state);if(loop4::u32(state.data()+48)==1024)break;std::this_thread::sleep_for(std::chrono::milliseconds(5));}
+     fx.set(FxFirst,4);blocks(1,0);assert(fx.getInt(FxFirst)==4&&!fx.getBool(FxLockFirst));
+     auto exportOne=[&](int mode){fx.set(ExportMode,float(mode));float old=fx.get(FileStatus);fx.set(ix(0,EXPORT),1);blocks(1,0);
+      for(int i=0;i<1000;++i){std::string message;fx.formatValue(FileStatus,0,message);
+       if(fx.get(FileStatus)!=old&&message.rfind("WAV 1: ",0)==0){auto folder=root/message.substr(7);
+        for(const auto& file:std::filesystem::directory_iterator(folder))if(file.path().extension()==".wav")return loop4::read(file.path());}
+       assert(message.rfind("File:",0)!=0);blocks(1,0);std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }assert(false&&"FX export timed out");return std::vector<uint8_t>{};};
+     auto sample=[](const std::vector<uint8_t>& data){auto* p=data.data()+44;int32_t v=int32_t(p[0]|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16));if(v&0x800000)v|=int32_t(0xff000000u);return v/8388607.f;};
+     auto processed=exportOne(1);assert(loop4::u32(processed.data()+40)==2048*6&&std::fabs(sample(processed)+.3f)<2e-7f);
+     auto original=exportOne(0);assert(loop4::u32(original.data()+40)==1024*6&&std::fabs(sample(original)-.2f)<2e-7f);
+     auto savedFx=fx.internalSaveState();fx.set(FxFirst,0);blocks(1,0);
+     assert(fx.internalLoadState(savedFx.data(),savedFx.size()));fx.reset();blocks(20,0);assert(fx.getInt(FxFirst)==4);
     }
     assert(audioNotifications.load()==0&&notifications.load()>0);
     std::cout<<"PASS proxy MIDI Learn parameters, selected capture/level, no audio-thread host notifications; real plugin in-place input, independent loops, audio chunk reload, individual WAV stems, session backup and restore\n";

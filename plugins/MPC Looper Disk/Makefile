@@ -5,7 +5,7 @@ SOURCES := src/MPCLooper.cpp
 HEADERS := src/HostTimeline.h src/DiskAudio.h src/DiskFiles.h src/AudioMemory.h src/TempoDSP.h vendor/signalsmith-stretch/signalsmith-stretch.h src/LoopEngine.h src/LoopFiles.h $(SDK)/framework/mpc_plugin.h
 SHARED := -shared -fPIC -fvisibility=hidden -fvisibility-inlines-hidden
 OUT := build/sttm - VST - MPC Looper
-.PHONY: all native arm32 arm64 test skin package sanitize disk-sanitize
+.PHONY: all native arm32 arm64 test skin package sanitize disk-sanitize fx-sanitize control-sanitize
 all: native arm32 arm64 test package
 native: build/native/mpc-looper.so
 build/native/mpc-looper.so: $(SOURCES) $(HEADERS)
@@ -41,8 +41,12 @@ build/disk_store_test: tests/disk_store_test.cpp $(HEADERS)
 build/disk_engine_test: tests/disk_engine_test.cpp $(HEADERS)
 	mkdir -p build
 	$(CXX) $(FLAGS) $< -o $@
-test: native build/disk_store_test build/disk_engine_test build/host_sim build/core_test build/integration_test build/tempo_test build/pedal_test build/memory_test
+build/fx_accuracy_test: tests/fx_accuracy_test.cpp $(HEADERS)
+	mkdir -p build
+	$(CXX) $(FLAGS) $< -o $@
+test: native build/fx_accuracy_test build/disk_store_test build/disk_engine_test build/host_sim build/core_test build/integration_test build/tempo_test build/pedal_test build/memory_test
 	./build/core_test
+	./build/fx_accuracy_test
 	./build/disk_store_test
 	./build/disk_engine_test
 	./build/tempo_test
@@ -85,3 +89,7 @@ control-sanitize:
 	./build/pedal_sanitize
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined tests/integration_test.cpp -o build/integration_sanitize
 	MPC_PLUGIN_FOLDER="$(CURDIR)/build/sanitize-profile" ./build/integration_sanitize
+
+fx-sanitize:
+	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined tests/fx_accuracy_test.cpp -o build/fx_accuracy_sanitize
+	./build/fx_accuracy_sanitize

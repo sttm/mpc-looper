@@ -1,4 +1,4 @@
-# MPC Looper 0.6.2
+# MPC Looper 0.7.0
 
 A four-loop stereo looper for live performance and production on MPC Standalone.
 Record on the MPC beat/bar grid, build layers with overdub, and take each loop
@@ -18,12 +18,12 @@ builds are provided. **Version 0.6.1 tested on MPC Key 61 / MPC OS 3.10.1:**
 recording, overdub and project save/reload, confirmed by the author on
 2026-11-27. Gen2 and 2 GB MPC One hardware validation remain pending.
 
-Version 0.6.2 is a local optimization test build with offline validation; the
+Version 0.7.0 is a local playback/accuracy test build with offline validation; the
 0.6.1 hardware confirmation does not certify this newer build.
 
 ## Install
 
-Extract `mpc-looper-0.6.2-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.7.0-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -48,7 +48,8 @@ have separate effects on their later MPC audio tracks.
 ## Pedal controls
 
 Each column has CLEAR, UNDO, a vertical volume fader, a 90 x 90 STOP button with its unchanged 16-pixel square icon
-and a large triangle/circle REC/PLAY control. There are no FX/TRACK controls or
+and a large triangle/circle REC/PLAY control. A playback menu sits below UNDO,
+aligned to its left edge. There are no TRACK controls or
 text captions inside the round transport controls. Play and Rec symbols have nominal 22-pixel dimensions; Stop is reduced
 to 16 pixels within its smaller button. Q1/LEVEL captions are removed.
 
@@ -225,10 +226,12 @@ to set the target. Verify host hardware mapping on MPC.
 ## Export, Arrangement and project recall
 
 Finish REC/DUB first. FILES exports one slot or all non-empty slots as separate
-stereo PCM24 WAVs. Original preserves capture timing; Current Tempo (default)
-uses current Sync/Warp settings. With Sync Off it exports the original. Each
-file is one cycle, with local loop downbeat and its own duration/BPM, not a full
-recording of the live performance. Short playback seam fades are baked in.
+stereo PCM24 WAVs. Original preserves the forward source and capture timing.
+Current Playback (default) renders speed/direction and current Sync/Warp settings;
+Half/Double/Reverse apply even with Sync Off. Each file is one cycle, with local
+loop downbeat and its own duration/BPM, not a full recording of the live
+performance. WAV export no longer bakes fades into the first/last 3 ms, preserving
+source attacks and endpoints. Playback anti-click fades remain.
 Post-plugin MPC effects are not included. PCM24 clips outside -1..1.
 
 Files are under Content/Exports/<export-folder>/ in the plugin folder. Browse
@@ -316,8 +319,8 @@ On a fresh instance, older projects without a saved ceiling use the 0 dB maximum
 
 Published releases: https://github.com/sttm/mpc-looper/releases
 
-This local 0.6.2 test build is supplied as `mpc-looper-0.6.2-mpc.zip`, containing
-both ARM architectures inside the VST2 Plugins layout. No 0.6.2 public release
+This local 0.7.0 test build is supplied as `mpc-looper-0.7.0-mpc.zip`, containing
+both ARM architectures inside the VST2 Plugins layout. No 0.7.0 public release
 or catalog update is claimed. Preserve the full Content folder during updates.
 
 ## 0.6.2 performance changes
@@ -336,5 +339,29 @@ not rewritten. The change-filtered host notification worker stays at 20 Hz.
 Identical PNGs share one image path, preserving pixels, animation frames,
 layout and orange Q-Link bounds. Fixed audio cache budget stays 16 MiB.
 
-This local test build has not been published or device-verified. Reverse,
-Half and Double controls are not part of this optimization-only revision.
+## 0.7.0 playback menu and accuracy
+
+Each loop's button below UNDO opens a native menu: Normal, Half, Double,
+Reverse, Reverse Half and Reverse Double. Half/Double multiply the playback
+rate by 0.5/2; Sync also follows host BPM. With Sync and Warp enabled, pitch is
+preserved; otherwise playback speed changes pitch. Reverse changes direction.
+Changes use a short crossfade. The stored recording is not modified.
+
+The menu is disabled during armed capture, REC, armed overdub, OVERDUB and
+completion of the last overdub write. Core checks also reject automation in
+those states. Return to Normal before recording or overdubbing; SET NORMAL
+indicates a blocked edit request. A stopped non-empty loop can still start
+playing with its chosen playback mode.
+
+All original 94 parameter IDs/order are retained. Playback modes 94..97 and
+read-only edit locks 98..101 are appended. Old session backups default these
+modes to Normal. New modes are saved with the project/session. Native overlay
+serialization preserves the SDK's intentional duplicate version keys.
+
+Offline tests cover 27 exact capture/grid/WAV scenarios, all six playback modes
+with Warp off/on, edit locks, reverse disk prefetch, original versus processed
+exports and saved state. A 120 BPM one-bar click WAV is supplied separately
+for checking actual MPC routing and capture alignment. Physical input latency
+still requires a hardware loopback measurement; no guessed offset is applied.
+
+This local test build has not been published or device-verified.

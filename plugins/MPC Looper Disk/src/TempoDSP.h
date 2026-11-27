@@ -9,19 +9,23 @@ namespace loop4 {
 struct AudioSource {
     using Sample=float(*)(const void*,int,unsigned);using Available=bool(*)(const void*,unsigned,unsigned);
     const float* l=nullptr;const float* r=nullptr;unsigned length=0;const void* identity=nullptr;
-    const void* context=nullptr;Sample callback=nullptr;Available availability=nullptr;unsigned generation=0;
+    const void* context=nullptr;Sample callback=nullptr;Available availability=nullptr;unsigned generation=0;bool reverse=false;
     static double wrap(double p,unsigned length){double n=length;if(p>=0&&p<n)return p;if(p>=n&&p<2*n)return p-n;if(p<0&&p>=-n)return p+n;p=std::fmod(p,n);return p<0?p+n:p;}
-    float read(int c,unsigned at)const{return callback?callback(context,c,at):(c?r:l)[at];}
-    bool ready(unsigned first,unsigned count)const{return availability?availability(context,first,count):true;}
+    float read(int c,unsigned at)const{if(reverse)at=length-1-at;return callback?callback(context,c,at):(c?r:l)[at];}
+    bool ready(unsigned first,unsigned count)const{
+        if(!availability||!count)return true;
+        if(reverse){count=std::min(count,length);first=length-1-unsigned((uint64_t(first)+count-1)%length);}
+        return availability(context,first,count);
+    }
     struct Channel {
-        const float* data;unsigned length,base;const void* context;Sample callback;int channel;
-        float operator[](int i)const{uint64_t p=uint64_t(base)+unsigned(i);unsigned at=p<length?unsigned(p):unsigned(p%length);return callback?callback(context,channel,at):data[at];}
+        const float* data;unsigned length,base;const void* context;Sample callback;int channel;bool reverse;
+        float operator[](int i)const{uint64_t p=uint64_t(base)+unsigned(i);unsigned at=p<length?unsigned(p):unsigned(p%length);if(reverse)at=length-1-at;return callback?callback(context,channel,at):data[at];}
     };
     struct Circular {
-        const float* l;const float* r;unsigned length;double start;const void* context;Sample callback;
-        Channel operator[](int c)const{return {c?r:l,length,unsigned(AudioSource::wrap(std::floor(start),length)),context,callback,c};}
+        const float* l;const float* r;unsigned length;double start;const void* context;Sample callback;bool reverse;
+        Channel operator[](int c)const{return {c?r:l,length,unsigned(AudioSource::wrap(std::floor(start),length)),context,callback,c,reverse};}
     };
-    Circular at(double start)const{return {l,r,length,start,context,callback};}
+    Circular at(double start)const{return {l,r,length,start,context,callback,reverse};}
 };
 // Zero-phase, windowed-sinc interpolation. All kernels are built off the audio
 // thread. Cutoff banks prevent the worst downsampling aliasing in varispeed.

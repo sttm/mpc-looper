@@ -1,41 +1,57 @@
-# MPC Looper 0.6.2 optimization validation
+# MPC Looper 0.7.0 local validation
 
 Local test build, 2026-11-27. Native/ARMv7 hard-float/AArch64 for MPC OS
-3.10.1+ and External Plugin Support. UID SnYq, manufacturer sttm; all 94
-parameter IDs/order/defaults retained from 0.6.1. Four bars, FADER MAX 0 dB,
-PHASE, MULTI and immediate stop remain defaults. Orange Q-Link bounds retained.
-
-Warp at unity playback ratio performs no spectral processing. Existing active
-Warp drains its fade-out on return to unity. Look-ahead includes this transition.
-Tests check zero/ceased spectral calls, finite bounded output and tempo behavior.
-Disk tests assert one completion/status poll per explicit audio block and keep
-allocation/I/O guards, cache eviction, injected delays and failures active.
-Atomic ordering and cache epoch reclamation remain unchanged. Source ratio
-and gain caches are invalidated by their actual inputs, including source BPM.
-
-Graphics deduplication shares byte-identical PNGs; no pixels, frame counts,
-widget geometry, UI notification frequency or hardware bank bounds change.
-Package validation checks all rewritten image paths.
-
-Reports: workspace build/looper-0.6.2-build.log, looper-0.6.2-sanitize.log and
-looper-0.6.2-integrity.log. Desktop/Docker numbers are not MPC CPU/FPS results.
-The final revision and Gen2 remain offline-only until user hardware testing.
-Preserve the ENTIRE Content folder, including recording sources and backups.
+3.10.1+ and External Plugin Support. UID SnYq, manufacturer sttm. Original
+94 parameter IDs/order retained; eight playback/edit-lock parameters appended
+(102 total). Four bars, FADER MAX 0 dB, Normal playback, PHASE, MULTI and
+immediate stop remain defaults. Orange Q-Link bounds retained.
 
 ## Completed offline checks
 
-- Full native, ARMv7 and AArch64 build passed. Real VST host simulation:
-  20 passed, 0 warnings, 0 failures, all 94 parameters restored.
-- Core, tempo, pedal, memory, disk store/engine and plugin integration tests
-  passed with ASan/UBSan and allocation/I/O guards.
-- Additional native integration regression verifies actual output level after
-  targets -12, 0, +6 and -24 dB, confirming gain cache invalidation.
-- Disk tests assert exactly one status poll per explicit render block.
-- Offline comparison with 0.6.1 verifies identical UI structure, Q-Link maps,
-  bounds, frame counts and bytes of every referenced PNG after path rewriting.
-- 119 identical files removed: total estimated decoded RGBA 40.74 -> 37.30 MiB.
-  Actual host texture sharing/RSS requires device measurement.
-- Audio caches remain 16 MiB. No user recordings are included in the package.
+- Full native, ARMv7 and AArch64 build passed with warnings treated as errors.
+- Real VST host simulation: 19 passed, 1 warning, 0 failures; all 102 parameters
+  restored. The warning is a byte-different re-saved state chunk (same 2197-byte
+  size), expected with asynchronous/non-parameter state. Integration tests also
+  check actual audio export and saved playback-mode restoration.
+- Core, tempo, pedal, memory, disk store/engine, plugin integration and new
+  FX/accuracy tests passed with ASan/UBSan and audio allocation/I/O guards.
+- New accuracy tests verify 27 exact capture/grid/WAV scenarios across 8/44.1/48
+  kHz, Off/Beat/Bar quantization and several meters. WAV endpoints are retained
+  within PCM24 quantization tolerance; export no longer bakes 3 ms seam fades.
+- All six playback modes pass frequency/duration tests with Warp off/on.
+- Changes during armed capture, REC, DUB and write completion are rejected.
+  A stopped loop can play with FX; entering REC/DUB requires Normal.
+- Long reverse playback exceeds the resident cache, exercises backward prefetch
+  and reports zero cache misses in the paced offline test. Disk cache stays
+  16 MiB. This is not an SD-card performance certification.
+- Integration tests cover Original versus Current Playback export (including
+  Reverse Half with Sync Off), saved mode recall and actual level changes.
+- Native menu overlay serialization retains SDK duplicate version keys. Menu
+  is under UNDO, left-aligned; STOP remains centered over REC/PLAY.
+- SDK package validator passes with 0 errors and 0 warnings.
 
-The separate audit benchmark demonstrates eliminated FFT work at original
-tempo; Docker timing is not a guarantee of the whole plugin's CPU use on MPC.
+## Retained optimization checks
+
+Warp bypasses spectral processing at unity ratio and drains active transitions;
+disk look-ahead follows actual Warp demand. Asynchronous completion/error checks
+run once per explicit audio block; capture/DUB deadlines remain sample accurate.
+Ratio and gain coefficients are cached until inputs change. Unchanged telemetry
+is not rewritten. Atomic memory ordering/cache reclamation are unchanged.
+
+Byte-identical PNGs share image paths. The previous 0.6.2 comparison removed
+119 duplicate files, reducing estimated decoded RGBA from 40.74 to 37.30 MiB;
+0.7.0 adds menu art and another state. Actual host texture sharing/RSS needs
+measurement. Audio cache pools remain 16 MiB, excluding Warp/UI/other allocations.
+
+Reports: workspace build/looper-0.7.0-build.log, looper-0.7.0-tests.log,
+looper-0.7.0-sanitize.log, looper-0.7.0-package.log and
+looper-0.7.0-integrity.log. Docker timings are not MPC CPU/FPS measurements.
+
+## Device checks pending
+
+Only 0.6.1 recording, overdub and project save/reload have been confirmed on
+MPC Key 61 / OS 3.10.1. This 0.7.0 build and Gen2/2 GB devices are not yet
+hardware-verified. Test menu touch input, FX transitions, edit locks, transport,
+original/processed exports, capture clicks and long sessions on MPC.
+No automatic physical recording-latency calibration is implemented.
+Preserve the ENTIRE Content folder, including sources, exports and sessions.

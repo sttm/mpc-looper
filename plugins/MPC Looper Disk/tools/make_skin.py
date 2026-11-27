@@ -69,8 +69,8 @@ for frame in range(256):
  y=frame*12;d.rectangle((0,y+2,254,y+9),fill=BORDER)
  if frame:d.rectangle((0,y+2,round(254*frame/255),y+9),fill=GREEN)
 progress.save(S/'progress.png')
-state=Image.new('RGB',(145,36*12),CARD);d=ImageDraw.Draw(state)
-for n,title in enumerate(('EMPTY','ARMED','RECORDING','PLAYING','STOPPED','OVERDUB','FINISHING','BUSY','TOO LONG','PAUSED','RAM LIMIT','DISK ERROR')):
+state=Image.new('RGB',(145,36*13),CARD);d=ImageDraw.Draw(state)
+for n,title in enumerate(('EMPTY','ARMED','RECORDING','PLAYING','STOPPED','OVERDUB','FINISHING','BUSY','TOO LONG','PAUSED','RAM LIMIT','DISK ERROR','SET NORMAL')):
  state.paste(card_material.crop((20,55,165,91)),(0,n*36))
  text(d,(0,n*36+18),title,19,RED if n in (1,2) else AMBER if n in (5,6) else GREEN if n==3 else MUTED,'lm')
 state.save(S/'states.png')
@@ -79,9 +79,9 @@ for f in range(127):
  y=f*44;x=8+round(f/126*238);d.line((8,y+22,246,y+22),fill=BORDER,width=5);d.line((8,y+22,x,y+22),fill=GREEN,width=5);d.ellipse((x-6,y+16,x+6,y+28),fill=WHITE)
 slider.save(S/'level.png')
 # Static pedal state images: no real-time arcs, glow effects or drawing code.
-pedal=Image.new('RGB',(150,150*12),CARD)
+pedal=Image.new('RGB',(150,150*13),CARD)
 # State-to-cell mapping: green, red, amber, unlit. No colour computation on MPC.
-state_cells=[3,1,1,0,3,2,2,1,1,3,1,1]
+state_cells=[3,1,1,0,3,2,2,1,1,3,1,1,0]
 for n,cell in enumerate(state_cells):
  base=card_material.crop((73,290,223,440));mask=Image.new('L',(300,300));ImageDraw.Draw(mask).ellipse((4,4,296,296),fill=255)
  base.paste(pad_tiles[cell].resize((150,150),Image.Resampling.LANCZOS),(0,0),mask.resize((150,150),Image.Resampling.LANCZOS));pedal.paste(base,(0,n*150))
@@ -94,7 +94,7 @@ for on in (False,True):
  im=im.resize((150,150),Image.Resampling.LANCZOS);file='pedal_'+('on' if on else 'off')+'.png';im.save(S/file);assets[file]=im
 for n in range(4):
  for on in (False,True):
-  im=card_material.crop((35,198,125,288)).resize((180,180),Image.Resampling.LANCZOS)
+  im=card_material.crop((103,198,193,288)).resize((180,180),Image.Resampling.LANCZOS)
   mask=Image.new('L',(148,148));ImageDraw.Draw(mask).ellipse((0,0,147,147),fill=255)
   im.paste(pad_tiles[3].resize((148,148),Image.Resampling.LANCZOS),(16,16),mask);q=ImageDraw.Draw(im)
   if on:q.ellipse((32,32,148,148),outline=WHITE,width=4)
@@ -120,6 +120,14 @@ for key,value in fader_focus:
 definitions.append(('looper fader',ui.component_definition(ui.control_actions('looper level editor'),[
  fader_focus,entry('fader','Knob',ui.knob_filmstrip_data('fader.png',FADER_FRAMES,'Vertical'),'0 0 60 150')
 ],'00000000')))
+for disabled in (False,True):
+ sheet=Image.new('RGB',(56,48*6),CARD)
+ for mode,title in enumerate(('1x','1/2','2x','REV','R1/2','R2x')):
+  tile=button_material.resize((56,48),Image.Resampling.LANCZOS);draw=ImageDraw.Draw(tile)
+  text(draw,(28,24),title,16,MUTED if disabled else WHITE,'mm');sheet.paste(tile,(0,48*mode))
+ sheet.save(S/('fx_disabled.png' if disabled else 'fx.png'))
+definitions.append(('looper fx menu',ui.overlay_component('MenuOverlay',ui.menu_overlay_data(),'ff0a0d12')))
+definitions.append(('looper fx',ui.component_definition([ui.action('Mouse Down','Show Overlay','Data','looper fx menu'),ui.action('Enter Pressed','Show Overlay','Data','looper fx menu')],[entry('fx art','Image',O(('version',2),('imageType','FilmStrip'),('colour','00000000'),('image','fx.png'),('numFrames',6),('handleName','Data'),('animated',False)),'0 0 56 48')],'00000000')))
 main,d=panel('')
 children=[image('main.png','0 0 1280 628')]
 text(d,(470,27),'BPM',15,MUTED);children.append(label('tempo',9,'390 11 85 37',25))
@@ -140,15 +148,28 @@ for n in range(4):
    for k,v in value:
     if k=='map':v.append(O(('key','Bank'),('value',f'Parameter {90+n}')))
  children.append(selector)
- children.append(image('states.png',f'{x+20} 140 145 36',idx(n,8),12))
+ children.append(image('states.png',f'{x+20} 140 145 36',idx(n,8),13))
  children.append(label('length '+str(n),idx(n,7),f'{x+175} 144 100 30',19))
  children.append(image('progress.png',f'{x+20} 176 255 12',idx(n,9),256))
  children.append(btn('clear'+str(n),'CLEAR',f'{x+20} 200 125 38',idx(n,4),danger=True))
  children.append(btn('undo'+str(n),'UNDO',f'{x+20} 244 125 38',idx(n,3)))
- children.append(entry('stop'+str(n),'Button',ui.button_data(f'stop{n}_on.png',f'stop{n}_off.png',1,2),f'{x+35} 283 90 90',idx(n,2)))
+ children.append(entry('stop'+str(n),'Button',ui.button_data(f'stop{n}_on.png',f'stop{n}_off.png',1,2),f'{x+103} 283 90 90',idx(n,2)))
  children.append(entry('level '+str(n),'looper fader',O(('version',1),('handleName','Data')),f'{x+200} 200 60 150',90+n,focus='Yes'))
- children.append(label('gain '+str(n),idx(n,6),f'{x+172} 350 112 25',20))
- children.append(image('pedal.png',f'{x+73} 375 150 150',idx(n,8),12))
+ gain=label('gain '+str(n),idx(n,6),f'{x+200} 350 85 25',20)
+ for key,value in gain:
+  if key=='componentData':
+   for k,v in value:
+    if k=='data':
+     for a,b in v:
+      if a=='textStyle':
+       for j,(c,e) in enumerate(b):
+        if c=='justification':b[j]=(c,'right verticallyCentred')
+ children.append(gain)
+ children.append(entry('play fx '+str(n),'looper fx',O(('version',1),('handleName','Data')),f'{x+20} 300 56 48',94+n,conds=[f'IndexedEnabling/0/2/Parameter {98+n}']))
+ children.append(image('fx_disabled.png',f'{x+20} 300 56 48',94+n,6))
+ # Put disabled art behind the enabled launcher (Images do not handle touches).
+ children[-2],children[-1]=children[-1],children[-2]
+ children.append(image('pedal.png',f'{x+73} 375 150 150',idx(n,8),13))
  children.append(entry('rec'+str(n),'Button',ui.button_data('pedal_on.png','pedal_off.png',1,2),f'{x+73} 375 150 150',idx(n,0)))
 children.append(btn('allplay','ALL PLAY','20 551 235 50',4,accent=True))
 children.append(btn('allstop','ALL STOP','270 551 235 50',5))
@@ -177,7 +198,7 @@ settings.save(S/'setup.png');setupchildren=children
 files,d=panel('FILES / DISK SESSION / KEEP CONTENT WITH PROJECT')
 children=[image('files.png','0 0 1280 628')]
 text(d,(30,90),'EXPORT ONE LOOP',22)
-children.append(btn('original','ORIGINAL','650 77 240 45',58,0,2));children.append(btn('currenttempo','CURRENT TEMPO','910 77 335 45',58,1,2))
+children.append(btn('original','ORIGINAL','650 77 240 45',58,0,2));children.append(btn('currenttempo','CURRENT PLAYBACK','910 77 335 45',58,1,2))
 for n in range(4):children.append(btn('export'+str(n),'LOOP '+str(n+1)+' WAV',f'{30+n*315} 138 275 65',idx(n,5)))
 children.append(btn('file_exportall','EXPORT ALL AS SEPARATE WAV','30 236 600 66',6,accent=True))
 children.append(btn('file_save','COLLECT / SAVE','30 339 285 58',7))
@@ -250,8 +271,9 @@ ql=O(('version',4),('info',O(('version',1),('type','CompleteDescription'))),('Sc
 preview=main.copy()
 for n in range(4):
  x=20+n*315;frame=(3,5,4,0)[n];preview.paste(state.crop((0,frame*36,145,(frame+1)*36)),(x+20,140))
- pd=ImageDraw.Draw(preview);text(pd,(x+175,147),'4 bars',19);text(pd,(x+172,350),'0.0 dB',20)
- for fname,px,py in [(f'select{n}_{"on" if n==1 else "off"}.png',x+20,97),(f'clear{n}_off.png',x+20,200),(f'undo{n}_off.png',x+20,244),(f'stop{n}_off.png',x+35,283)]:preview.paste(assets[fname],(px,py))
+ pd=ImageDraw.Draw(preview);text(pd,(x+175,147),'4 bars',19);text(pd,(x+285,362),'0.0 dB',20,WHITE,'rm')
+ for fname,px,py in [(f'select{n}_{"on" if n==1 else "off"}.png',x+20,97),(f'clear{n}_off.png',x+20,200),(f'undo{n}_off.png',x+20,244),(f'stop{n}_off.png',x+103,283)]:preview.paste(assets[fname],(px,py))
+ preview.paste(Image.open(S/'fx.png').crop((0,0,56,48)),(x+20,300))
  preview.paste(fader.crop((0,(FADER_FRAMES-1)*150,60,FADER_FRAMES*150)),(x+200,200))
  preview.paste(pedal.crop((0,frame*150,150,(frame+1)*150)),(x+73,375));preview.paste(assets['pedal_off.png'],(x+73,375),assets['pedal_off.png'])
  p=(192,104,0,0)[n];preview.paste(progress.crop((0,p*12,255,(p+1)*12)),(x+20,176))
@@ -273,14 +295,15 @@ for path in sorted(S.glob('*.png')):
   canonical[digest]=path.name
   with Image.open(path) as im:decoded_after+=im.width*im.height*4
 def reuse_images(value):
- if isinstance(value,dict):
-  for key,item in value.items():
-   if key in ('image','onImage','offImage') and isinstance(item,str):value[key]=aliases.get(item,item)
+ # Obj preserves the SDK's intentional duplicate overlay version keys.
+ if isinstance(value,ui.Obj):
+  for index,(key,item) in enumerate(value):
+   if key in ('image','onImage','offImage') and isinstance(item,str):value[index]=(key,aliases.get(item,item))
    else:reuse_images(item)
  elif isinstance(value,list):
   for item in value:reuse_images(item)
-document=json.loads((S/'TUI.json').read_text());reuse_images(document)
-(S/'TUI.json').write_text(json.dumps(document,indent=2)+'\n')
+reuse_images(tui)
+(S/'TUI.json').write_text(ui.dump_json(tui)+'\n')
 for name in aliases:(S/name).unlink()
 (ROOT/'build/skin-dedup.json').write_text(json.dumps(dict(aliases=aliases,decoded_rgba_before=decoded_before,decoded_rgba_after=decoded_after),indent=2)+'\n')
 print('Shared PNG paths:',len(aliases),'removed; decoded RGBA saving MiB:',(decoded_before-decoded_after)/1048576)

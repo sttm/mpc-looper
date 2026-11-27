@@ -21,7 +21,7 @@ constexpr int SelectedLoop=FirstSlot+4*Stride,RecordSelected=SelectedLoop+1,Sele
 constexpr int LoopMode=NextLoop+1,SyncTempo=LoopMode+1,Warp=LoopMode+2,ExportMode=LoopMode+3,WarpState=LoopMode+4,RecAction=LoopMode+5,DiskState=RecAction+4,DiskMisses=DiskState+1,DiskErrors=DiskState+2,DiskLock=DiskState+3,DiskCache=DiskState+4;
 constexpr int GroupFirst=DiskCache+1,GroupPlay=GroupFirst+4,GroupStop=GroupPlay+1,RestartLoops=GroupStop+1;
 constexpr int LoopSyncFirst=RestartLoops+1,PlayModeFirst=LoopSyncFirst+4,ResumeMode=PlayModeFirst+4,StopModeFirst=ResumeMode+1;
-constexpr int FaderMax=StopModeFirst+4,UiLevelFirst=FaderMax+1;
+constexpr int FaderMax=StopModeFirst+4,UiLevelFirst=FaderMax+1,FxFirst=UiLevelFirst+4,FxLockFirst=FxFirst+4;
 std::string newId(){static std::atomic<unsigned> sequence{0};char id[33];
     auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
     std::snprintf(id,sizeof id,"%016llx%016llx",(unsigned long long)stamp,((unsigned long long)getpid()<<32)|sequence.fetch_add(1));return id;}
@@ -34,7 +34,7 @@ class MPCLooper final : public mpc::Plugin {
     std::atomic<int> pendingFaderSelection_{-1};
     static inline thread_local bool syncing_=false;
     std::atomic<unsigned> groupActions_{0};
-    std::array<std::atomic<unsigned>,3> notify_{};
+    std::array<std::atomic<unsigned>,4> notify_{};
     std::mutex garbageMutex_,messageMutex_;
     std::vector<loop4::Engine*> garbage_;
     std::string message_="Ready / export to Content/Exports";
@@ -48,7 +48,7 @@ class MPCLooper final : public mpc::Plugin {
         explicit Reader(MPCLooper& owner):p(owner){p.readers_.fetch_add(1);engine=p.active_.load();}
         ~Reader(){p.readers_.fetch_sub(1);}
     };
-    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=602;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
+    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=700;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
     float faderCeiling()const{return getInt(FaderMax)?6.f:0.f;}
     void syncFaderUi(int n){
         bool previous=syncing_;syncing_=true;
@@ -85,9 +85,10 @@ class MPCLooper final : public mpc::Plugin {
                 size_t offset=12+size_t(stored)*4;
                 auto restored=std::unique_ptr<loop4::Engine>(loop4::decodeDisk(bytes.data()+offset,bytes.size()-offset,rate_.load(),4,std::filesystem::path(root_)/"Content"));
                 for(unsigned i=0;i<stored;++i){float value=loop4::f32(bytes.data()+12+size_t(i)*4);if(!std::isfinite(value)||value<0||value>1)throw std::runtime_error("Invalid setting");}
+                if(stored<=unsigned(FxFirst))for(int n=0;n<4;++n)set(FxFirst+n,0);
                 if(stored<=unsigned(Warp)){set(SyncTempo,0);set(Warp,0);set(ExportMode,1);}
                 setNormalised(FaderMax,stored>unsigned(FaderMax)?loop4::f32(bytes.data()+12+size_t(FaderMax)*4):0.f);
-                for(int i=0;i<int(stored);++i)if((i>=LoopSyncFirst&&i<StopModeFirst+4)||(i>=GroupFirst&&i<GroupFirst+4)||i==Monitor||i==Quantize||i==Metronome||i==SelectedLoop||i==SelectedLevel||i==SyncTempo||i==Warp||i==ExportMode||(i>=RecAction&&i<RecAction+4)||(i>=FirstSlot&&((i-FirstSlot)%Stride==LEVEL||(i-FirstSlot)%Stride==LENGTH))){
+                for(int i=0;i<int(stored);++i)if((i>=FxFirst&&i<FxFirst+4)||(i>=LoopSyncFirst&&i<StopModeFirst+4)||(i>=GroupFirst&&i<GroupFirst+4)||i==Monitor||i==Quantize||i==Metronome||i==SelectedLoop||i==SelectedLevel||i==SyncTempo||i==Warp||i==ExportMode||(i>=RecAction&&i<RecAction+4)||(i>=FirstSlot&&i<SelectedLoop&&((i-FirstSlot)%Stride==LEVEL||(i-FirstSlot)%Stride==LENGTH))){
                     float value=loop4::f32(bytes.data()+12+size_t(i)*4);
                     if(oldLengthSchema&&i>=FirstSlot&&i<SelectedLoop&&(i-FirstSlot)%Stride==LENGTH)set(i,std::round(value*4));
                     else setNormalised(i,value);
@@ -104,12 +105,12 @@ class MPCLooper final : public mpc::Plugin {
             auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
             auto folder=std::filesystem::path(root_)/"Content/Exports"/(e->sessionId.substr(0,8)+"-"+std::to_string(stamp)+"-"+std::to_string(++exportSequence_));
             std::string manifest="MPC Looper WAV export\nOne original cycle per file. Position starts at the loop downbeat; different loop lengths are preserved.\n";
-            bool current=getInt(ExportMode)==1&&getBool(SyncTempo),warped=current&&getBool(Warp);double targetBpm=std::clamp(double(get(Tempo)),20.,400.);
+            bool current=getInt(ExportMode)==1,warped=current&&getBool(SyncTempo)&&getBool(Warp);bool synced=getBool(SyncTempo);std::array<int,4> modes{};for(int n=0;n<4;++n)modes[n]=getInt(FxFirst+n);double targetBpm=std::clamp(double(get(Tempo)),20.,400.);
             manifest+=current?(warped?"Current tempo / pitch-preserving Warp\n":"Current tempo / varispeed\n"):"Original capture tempo\n";
-            for(int n=0;n<4;++n)if(pins[n]){auto& b=*pins[n].buffer;double bpm=current?targetBpm:b.bpm;unsigned frames=current?loop4::tempoFrames(b,bpm):b.length;
+            for(int n=0;n<4;++n)if(pins[n]){auto& b=*pins[n].buffer;int mode=current?modes[n]:0;double bpm=current?(synced?targetBpm:b.bpm)*loop4::Engine::fxSpeed(mode):b.bpm;unsigned frames=current?loop4::tempoFrames(b,bpm):b.length;
                 char file[100];std::snprintf(file,sizeof file,"Loop-%d_%.2fbpm_%uframes.wav",n+1,bpm,frames);
-                if(b.disk)loop4::wavDisk(folder/file,b,e->rate,bpm,warped);else if(current)loop4::wavTempo(folder/file,b,e->rate,bpm,warped);else loop4::wav(folder/file,b,e->rate);
-                manifest+=std::string(file)+"\n";}
+                if(b.disk)loop4::wavDisk(folder/file,b,e->rate,bpm,warped,mode>=3);else if(current)loop4::wavTempo(folder/file,b,e->rate,bpm,warped,mode>=3);else loop4::wav(folder/file,b,e->rate);
+                manifest+=std::string(file)+" / mode "+std::to_string(mode)+"\n";}
             loop4::writeAtomic(folder/"LOOPS.txt",std::vector<uint8_t>(manifest.begin(),manifest.end()));
             message("WAV "+std::to_string(count)+": Content/Exports/"+folder.filename().string());
         }catch(const std::exception& ex){message(std::string("File: ")+ex.what());}
@@ -122,7 +123,7 @@ class MPCLooper final : public mpc::Plugin {
             if(job&63u)files(job&63u);
             {Reader reader(*this);if(reader.engine&&reader.engine->takeMemoryIssue())message("RAM limit / buffering: shorten loop; completed source kept");}
             if(tempoEditEnded_.exchange(false))message("Tempo/mode changed: unfinished edit ended");
-            std::array<unsigned,3> forced{{notify_[0].exchange(0),notify_[1].exchange(0),notify_[2].exchange(0)}};
+            std::array<unsigned,4> forced{};for(size_t i=0;i<notify_.size();++i)forced[i]=notify_[i].exchange(0);
             for(int i=0;i<numParams();++i){float value=getNormalised(i);if(value!=previous[size_t(i)]||(forced[size_t(i)/32]&(1u<<(i%32)))){previous[size_t(i)]=value;notifyHostParameterChanged(i);}}
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
@@ -141,7 +142,7 @@ public:
             for(int k=0;k<6;++k)addParam(mpc::boolParam((prefix+ids[k]).c_str(),(label+names[k]).c_str(),false));
             addParam(mpc::floatParam((prefix+"level").c_str(),(label+"Level").c_str(),-60,6,0,"dB",1));
             addParam(mpc::choiceParam((prefix+"bars").c_str(),(label+"Length").c_str(),{"Free","1 bar","2 bars","4 bars","8 bars","16 bars","32 bars"},3));
-            auto s=mpc::choiceParam((prefix+"status").c_str(),(label+"State").c_str(),{"EMPTY","ARMED","REC","PLAY","STOP","DUB","FINISH","BUSY","TOO LONG","PAUSED","RAM LIMIT","DISK ERROR"},0);s.automatable=false;addParam(s);
+            auto s=mpc::choiceParam((prefix+"status").c_str(),(label+"State").c_str(),{"EMPTY","ARMED","REC","PLAY","STOP","DUB","FINISH","BUSY","TOO LONG","PAUSED","RAM LIMIT","DISK ERROR","SET NORMAL"},0);s.automatable=false;addParam(s);
             auto p=mpc::floatParam((prefix+"progress").c_str(),(label+"Position").c_str(),0,1,0);p.automatable=false;addParam(p);
         }
         addParam(mpc::choiceParam("selected_loop","Selected Loop",{"Loop 1","Loop 2","Loop 3","Loop 4"},0));
@@ -152,7 +153,7 @@ public:
         auto count=mpc::choiceParam("loop_mode","Loop Count (fixed)",{"2 loops","4 loops"},1);count.automatable=false;addParam(count);
         addParam(mpc::boolParam("sync_tempo","Sync Tempo",false));
         addParam(mpc::boolParam("warp","Warp",false));
-        addParam(mpc::choiceParam("export_mode","WAV Tempo",{"Original","Current Tempo"},1));
+        addParam(mpc::choiceParam("export_mode","WAV Tempo",{"Original","Current Playback"},1));
         auto warpState=mpc::choiceParam("warp_state","Tempo State",{"OFF","VARISPEED","PRIMING","WARP"},0);warpState.automatable=false;addParam(warpState);
         for(int n=0;n<4;++n)addParam(mpc::choiceParam(("loop"+std::to_string(n+1)+"_rec_action").c_str(),("L"+std::to_string(n+1)+" Rec Action").c_str(),{"REC > DUB","REC > PLAY"},0));
         auto diskState=mpc::choiceParam("disk_state","Disk",{"READY","WRITING","BUFFERING","ERROR"},0);diskState.automatable=false;addParam(diskState);
@@ -167,6 +168,8 @@ public:
         for(int n=0;n<4;++n)addParam(mpc::choiceParam(("loop"+std::to_string(n+1)+"_stop_mode").c_str(),("L"+std::to_string(n+1)+" Stop Mode").c_str(),{"IMMEDIATE","BEAT","MEASURE"},0));
         addParam(mpc::choiceParam("fader_max","Fader Max",{"0 dB","+6 dB"},0));
         for(int n=0;n<4;++n)addParam(mpc::floatParam(("loop"+std::to_string(n+1)+"_fader").c_str(),("L"+std::to_string(n+1)+" Fader").c_str(),0,1,1,"dB",1));
+        for(int n=0;n<4;++n)addParam(mpc::choiceParam(("loop"+std::to_string(n+1)+"_play_fx").c_str(),("L"+std::to_string(n+1)+" Play FX").c_str(),{"Normal","Half","Double","Reverse","Reverse Half","Reverse Double"},0));
+        for(int n=0;n<4;++n){auto p=mpc::boolParam(("loop"+std::to_string(n+1)+"_fx_locked").c_str(),("L"+std::to_string(n+1)+" FX Locked").c_str(),false);p.automatable=false;addParam(p);}
         root_=mpc::detail::computePluginFolder();
         {std::lock_guard<std::mutex> lock(ownerMutex);sessionOwners[instanceId_]=this;}
     }
@@ -243,6 +246,7 @@ public:
         bool clockRunning=!t.valid||hostPlaying;e->clockRunning(clockRunning);
         e->playback(bpm,getBool(SyncTempo),getBool(Warp));
         e->launchMode(getInt(ResumeMode)==1);
+        for(int n=0;n<4;++n){int mode=getInt(FxFirst+n);if(!e->playFx(n,mode)){set(FxFirst+n,float(e->slots[n].fxMode));mark(FxFirst+n);}}
         for(int n=0;n<4;++n)e->loopOptions(n,getBool(LoopSyncFirst+n),getInt(PlayModeFirst+n)==1,getInt(StopModeFirst+n));
         e->enforceSingle();
         auto position=timeline_.update(t,unsigned(ctx.numFrames),e->rate);
@@ -296,7 +300,7 @@ public:
             if(statusHold_<=0){telemetry(DiskState,e->diskProblem()?3.f:e->pendingDiskCommits()?1.f:diskMissHold_>0?2.f:0.f);telemetry(DiskMisses,float(misses));telemetry(DiskErrors,float(disk->writeErrors()+disk->ioErrors()));telemetry(DiskLock,disk->locked()?1.f:0.f);telemetry(DiskCache,float(disk->cacheBytes()/1048576.));}}
         editing_.store(e->editing()?1:0);playing_.store(e->hasPlayback()?1:0);
         if(statusHold_>0)statusHold_-=ctx.numFrames;
-        else for(int n=0;n<4;++n){auto v=e->view(n);telemetry(ix(n,STATUS),float(v.state));telemetry(ix(n,PROGRESS),std::round(v.progress*255)/255);}
+        else for(int n=0;n<4;++n){auto v=e->view(n);telemetry(FxLockFirst+n,e->fxLocked(n)?1.f:0.f);telemetry(ix(n,STATUS),float(v.state));telemetry(ix(n,PROGRESS),std::round(v.progress*255)/255);}
     }
 };
 MPC_PLUGIN_ENTRY(MPCLooper)

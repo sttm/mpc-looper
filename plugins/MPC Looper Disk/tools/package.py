@@ -13,7 +13,7 @@ shutil.copy2(ROOT/'plugin.json',out/'plugin.json')
 if (out/'Plugin Skins').exists():shutil.rmtree(out/'Plugin Skins')
 shutil.copytree(ROOT/'skins',out/'Plugin Skins')
 for folder in ('Exports','Sessions'):(out/'Content'/folder).mkdir(parents=True,exist_ok=True)
-for name in ('README.md','LICENSE','THIRD_PARTY.md','VALIDATION.md','TEMPO-DESIGN.md','MEMORY-DESIGN.md','TRANSPORT-DESIGN.md'):shutil.copy2(ROOT/name,out/name)
+for name in ('README.md','LICENSE','THIRD_PARTY.md','VALIDATION.md','TEMPO-DESIGN.md','MEMORY-DESIGN.md','TRANSPORT-DESIGN.md','LATENCY.md','ROADMAP-1.0.md'):shutil.copy2(ROOT/name,out/name)
 shutil.copy2(ROOT.parent.parent/'assets/fonts/Barlow-OFL.txt',out/'ARTWORK-FONT-LICENSE.txt')
 shutil.copy2(SDK/'LICENSE',out/'SDK-LICENSE.txt')
 for lib in ('signalsmith-stretch','signalsmith-linear'):

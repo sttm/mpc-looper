@@ -55,22 +55,22 @@ inline Engine* decodeDisk(const uint8_t* data,size_t bytes,double targetRate,int
  store->start();return engine.release();
 }
 // File output always uses bounded buffers; the source reader has four cache pages.
-inline void wavDisk(const std::filesystem::path& path,const Buffer& b,double sampleRate,double targetBpm,bool warp){
+inline void wavDisk(const std::filesystem::path& path,const Buffer& b,double sampleRate,double targetBpm,bool warp,bool reverse=false){
  if(!b.disk)throw std::runtime_error("Not a disk source");
  auto* store=b.disk->store;loopdisk::Reader reader(store->resolve(store->sourcePath(*b.disk)));
  unsigned length=tempoFrames(b,targetBpm);double ratio=double(b.length)/length;
- AudioSource source{nullptr,nullptr,b.length,&b,&reader,&loopdisk::Reader::callback};int band=SincTable::band(ratio);(void)SincTable::table();
+ AudioSource source{nullptr,nullptr,b.length,&b,&reader,&loopdisk::Reader::callback};source.reverse=reverse;int band=SincTable::band(ratio);(void)SincTable::table();
  signalsmith::stretch::SignalsmithStretch<float> stretch(42);double cursor=0,fraction=0;
  if(warp&&std::fabs(ratio-1)>1e-8){stretch.presetDefault(2,float(sampleRate),true);int seek=stretch.outputSeekLength(float(ratio));stretch.outputSeek(source.at(0),seek);cursor=seek;}else warp=false;
  std::filesystem::create_directories(path.parent_path());auto temp=path;temp+=".tmp";std::ofstream file(temp,std::ios::binary|std::ios::trunc);if(!file)throw std::runtime_error("Cannot create WAV");
  std::vector<uint8_t> header;auto tag=[&](const char* p){header.insert(header.end(),p,p+4);};auto put16=[&](unsigned v){header.push_back(uint8_t(v));header.push_back(uint8_t(v>>8));};
  tag("RIFF");put32(header,36+length*6);tag("WAVE");tag("fmt ");put32(header,16);put16(1);put16(2);put32(header,unsigned(sampleRate));put32(header,unsigned(sampleRate)*6);put16(6);put16(24);tag("data");put32(header,length*6);file.write(reinterpret_cast<const char*>(header.data()),std::streamsize(header.size()));
- std::array<float,512> left{},right{};std::array<uint8_t,512*6> bytes{};unsigned fade=std::min(unsigned(sampleRate*.003),length/4);
+ std::array<float,512> left{},right{};std::array<uint8_t,512*6> bytes{};
  for(unsigned offset=0;offset<length;){unsigned n=std::min(512u,length-offset);
   if(warp){double count=n*ratio+fraction;int input=int(std::floor(count));fraction=count-input;float* outputs[]={left.data(),right.data()};stretch.process(source.at(cursor),input,outputs,int(n));cursor+=input;}
   else for(unsigned i=0;i<n;++i)SincTable::read(source,(offset+i)*ratio,band,left[i],right[i]);
-  unsigned at=0;for(unsigned i=0;i<n;++i){unsigned p=offset+i;float seam=1;if(fade){if(p<fade)seam=float(p)/fade;else if(p>=length-fade)seam=float(length-1-p)/fade;}
-   for(float value:{left[i],right[i]}){if(!std::isfinite(value))value=0;int32_t v=int32_t(std::lround(std::clamp(value*seam,-1.f,1.f)*8388607.f));for(int k=0;k<3;++k)bytes[at++]=uint8_t(uint32_t(v)>>(8*k));}}
+  unsigned at=0;for(unsigned i=0;i<n;++i){
+   for(float value:{left[i],right[i]}){if(!std::isfinite(value))value=0;int32_t v=int32_t(std::lround(std::clamp(value,-1.f,1.f)*8388607.f));for(int k=0;k<3;++k)bytes[at++]=uint8_t(uint32_t(v)>>(8*k));}}
   if(!file.write(reinterpret_cast<const char*>(bytes.data()),at))throw std::runtime_error("WAV write failed");
   offset+=n;
  }
