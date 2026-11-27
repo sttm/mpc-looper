@@ -1,4 +1,4 @@
-# MPC Looper 0.7.0
+# MPC Looper 0.7.1
 
 A four-loop stereo looper for live performance and production on MPC Standalone.
 Record on the MPC beat/bar grid, build layers with overdub, and take each loop
@@ -18,12 +18,12 @@ builds are provided. **Version 0.6.1 tested on MPC Key 61 / MPC OS 3.10.1:**
 recording, overdub and project save/reload, confirmed by the author on
 2026-11-27. Gen2 and 2 GB MPC One hardware validation remain pending.
 
-Version 0.7.0 is a local playback/accuracy test build with offline validation; the
+Version 0.7.1 is a local playback/accuracy test build with offline validation; the
 0.6.1 hardware confirmation does not certify this newer build.
 
 ## Install
 
-Extract `mpc-looper-0.7.0-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.7.1-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -319,8 +319,8 @@ On a fresh instance, older projects without a saved ceiling use the 0 dB maximum
 
 Published releases: https://github.com/sttm/mpc-looper/releases
 
-This local 0.7.0 test build is supplied as `mpc-looper-0.7.0-mpc.zip`, containing
-both ARM architectures inside the VST2 Plugins layout. No 0.7.0 public release
+This local 0.7.1 test build is supplied as `mpc-looper-0.7.1-mpc.zip`, containing
+both ARM architectures inside the VST2 Plugins layout. No 0.7.1 public release
 or catalog update is claimed. Preserve the full Content folder during updates.
 
 ## 0.6.2 performance changes
@@ -339,7 +339,7 @@ not rewritten. The change-filtered host notification worker stays at 20 Hz.
 Identical PNGs share one image path, preserving pixels, animation frames,
 layout and orange Q-Link bounds. Fixed audio cache budget stays 16 MiB.
 
-## 0.7.0 playback menu and accuracy
+## 0.7.1 playback menu and accuracy
 
 Each loop's button below UNDO opens a native menu: Normal, Half, Double,
 Reverse, Reverse Half and Reverse Double. Half/Double multiply the playback
@@ -365,3 +365,10 @@ for checking actual MPC routing and capture alignment. Physical input latency
 still requires a hardware loopback measurement; no guessed offset is applied.
 
 This local test build has not been published or device-verified.
+
+## 0.7.1 native menu fix
+
+Native menus now receive explicit choice labels via skin replacementStrings.
+This fixes the empty L1..L4 menu opened by the 1x button; the six playback
+choices and DSP behavior are unchanged. Packaging checks every discrete
+parameter's skin labels against the actual native plugin schema.

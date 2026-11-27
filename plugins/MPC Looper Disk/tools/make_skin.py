@@ -257,7 +257,11 @@ tabs=[]
 for n,(name,items) in enumerate(pages):
  bounds=[f'{20+b*315} 85 295 450' for b in range(4)] if n==0 else [f'20 {122+b*73} 1240 65' for b in range(4)] if n==1 else ['20 80 1240 410'] if n==3 else []
  tabs.append(O(('version',1),('tabName',name),('fnKeyIndex',n),('fnKeySubIndex',0),('componentDefinition',ui.component_definition([],items,'ff0a0d12')),('qlinkBoundsData',bounds)))
-tui=O(('pageData',O(('version',1),('componentDefinitions',O(('version',2),('importFiles',[]),('localComponentDefinitions',[O(('key',k),('value',v)) for k,v in definitions]))),('replacementStrings',[]),('info',O(('version',1),('type','CompleteDescription'))),('tabs',tabs))))
+# VST2 parameter display strings alone do not populate native MPC menus.
+# Supply every discrete parameter's labels to the skin data model explicitly.
+params=json.loads((ROOT/'build/params.json').read_text())['params']
+replacements=[O(('key',f'Parameter {p["index"]}'),('value',p['choices'])) for p in params if p.get('choices')]
+tui=O(('pageData',O(('version',1),('componentDefinitions',O(('version',2),('importFiles',[]),('localComponentDefinitions',[O(('key',k),('value',v)) for k,v in definitions]))),('replacementStrings',replacements),('info',O(('version',1),('type','CompleteDescription'))),('tabs',tabs))))
 (S/'TUI.json').write_text(ui.dump_json(tui)+'\n')
 maps=[]
 for tab in range(6):

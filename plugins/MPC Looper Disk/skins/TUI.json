@@ -644,7 +644,666 @@
                 }
             ]
         },
-        "replacementStrings": [],
+        "replacementStrings": [
+            {
+                "key": "Parameter 1",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 2",
+                "value": [
+                    "Off",
+                    "Beat",
+                    "Bar"
+                ]
+            },
+            {
+                "key": "Parameter 4",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 5",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 6",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 7",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 8",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 11",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 12",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 13",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 14",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 15",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 16",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 18",
+                "value": [
+                    "Free",
+                    "1 bar",
+                    "2 bars",
+                    "4 bars",
+                    "8 bars",
+                    "16 bars",
+                    "32 bars"
+                ]
+            },
+            {
+                "key": "Parameter 19",
+                "value": [
+                    "EMPTY",
+                    "ARMED",
+                    "REC",
+                    "PLAY",
+                    "STOP",
+                    "DUB",
+                    "FINISH",
+                    "BUSY",
+                    "TOO LONG",
+                    "PAUSED",
+                    "RAM LIMIT",
+                    "DISK ERROR",
+                    "SET NORMAL"
+                ]
+            },
+            {
+                "key": "Parameter 21",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 22",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 23",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 24",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 25",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 26",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 28",
+                "value": [
+                    "Free",
+                    "1 bar",
+                    "2 bars",
+                    "4 bars",
+                    "8 bars",
+                    "16 bars",
+                    "32 bars"
+                ]
+            },
+            {
+                "key": "Parameter 29",
+                "value": [
+                    "EMPTY",
+                    "ARMED",
+                    "REC",
+                    "PLAY",
+                    "STOP",
+                    "DUB",
+                    "FINISH",
+                    "BUSY",
+                    "TOO LONG",
+                    "PAUSED",
+                    "RAM LIMIT",
+                    "DISK ERROR",
+                    "SET NORMAL"
+                ]
+            },
+            {
+                "key": "Parameter 31",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 32",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 33",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 34",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 35",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 36",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 38",
+                "value": [
+                    "Free",
+                    "1 bar",
+                    "2 bars",
+                    "4 bars",
+                    "8 bars",
+                    "16 bars",
+                    "32 bars"
+                ]
+            },
+            {
+                "key": "Parameter 39",
+                "value": [
+                    "EMPTY",
+                    "ARMED",
+                    "REC",
+                    "PLAY",
+                    "STOP",
+                    "DUB",
+                    "FINISH",
+                    "BUSY",
+                    "TOO LONG",
+                    "PAUSED",
+                    "RAM LIMIT",
+                    "DISK ERROR",
+                    "SET NORMAL"
+                ]
+            },
+            {
+                "key": "Parameter 41",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 42",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 43",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 44",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 45",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 46",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 48",
+                "value": [
+                    "Free",
+                    "1 bar",
+                    "2 bars",
+                    "4 bars",
+                    "8 bars",
+                    "16 bars",
+                    "32 bars"
+                ]
+            },
+            {
+                "key": "Parameter 49",
+                "value": [
+                    "EMPTY",
+                    "ARMED",
+                    "REC",
+                    "PLAY",
+                    "STOP",
+                    "DUB",
+                    "FINISH",
+                    "BUSY",
+                    "TOO LONG",
+                    "PAUSED",
+                    "RAM LIMIT",
+                    "DISK ERROR",
+                    "SET NORMAL"
+                ]
+            },
+            {
+                "key": "Parameter 51",
+                "value": [
+                    "Loop 1",
+                    "Loop 2",
+                    "Loop 3",
+                    "Loop 4"
+                ]
+            },
+            {
+                "key": "Parameter 52",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 54",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 56",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 57",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 58",
+                "value": [
+                    "Original",
+                    "Current Playback"
+                ]
+            },
+            {
+                "key": "Parameter 59",
+                "value": [
+                    "OFF",
+                    "VARISPEED",
+                    "PRIMING",
+                    "WARP"
+                ]
+            },
+            {
+                "key": "Parameter 60",
+                "value": [
+                    "REC > DUB",
+                    "REC > PLAY"
+                ]
+            },
+            {
+                "key": "Parameter 61",
+                "value": [
+                    "REC > DUB",
+                    "REC > PLAY"
+                ]
+            },
+            {
+                "key": "Parameter 62",
+                "value": [
+                    "REC > DUB",
+                    "REC > PLAY"
+                ]
+            },
+            {
+                "key": "Parameter 63",
+                "value": [
+                    "REC > DUB",
+                    "REC > PLAY"
+                ]
+            },
+            {
+                "key": "Parameter 64",
+                "value": [
+                    "READY",
+                    "WRITING",
+                    "BUFFERING",
+                    "ERROR"
+                ]
+            },
+            {
+                "key": "Parameter 67",
+                "value": [
+                    "PREFILLED",
+                    "LOCKED"
+                ]
+            },
+            {
+                "key": "Parameter 69",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 70",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 71",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 72",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 73",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 74",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 75",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 76",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 77",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 78",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 79",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 80",
+                "value": [
+                    "MULTI",
+                    "SINGLE"
+                ]
+            },
+            {
+                "key": "Parameter 81",
+                "value": [
+                    "MULTI",
+                    "SINGLE"
+                ]
+            },
+            {
+                "key": "Parameter 82",
+                "value": [
+                    "MULTI",
+                    "SINGLE"
+                ]
+            },
+            {
+                "key": "Parameter 83",
+                "value": [
+                    "MULTI",
+                    "SINGLE"
+                ]
+            },
+            {
+                "key": "Parameter 84",
+                "value": [
+                    "PHASE",
+                    "MEASURE"
+                ]
+            },
+            {
+                "key": "Parameter 85",
+                "value": [
+                    "IMMEDIATE",
+                    "BEAT",
+                    "MEASURE"
+                ]
+            },
+            {
+                "key": "Parameter 86",
+                "value": [
+                    "IMMEDIATE",
+                    "BEAT",
+                    "MEASURE"
+                ]
+            },
+            {
+                "key": "Parameter 87",
+                "value": [
+                    "IMMEDIATE",
+                    "BEAT",
+                    "MEASURE"
+                ]
+            },
+            {
+                "key": "Parameter 88",
+                "value": [
+                    "IMMEDIATE",
+                    "BEAT",
+                    "MEASURE"
+                ]
+            },
+            {
+                "key": "Parameter 89",
+                "value": [
+                    "0 dB",
+                    "+6 dB"
+                ]
+            },
+            {
+                "key": "Parameter 94",
+                "value": [
+                    "Normal",
+                    "Half",
+                    "Double",
+                    "Reverse",
+                    "Reverse Half",
+                    "Reverse Double"
+                ]
+            },
+            {
+                "key": "Parameter 95",
+                "value": [
+                    "Normal",
+                    "Half",
+                    "Double",
+                    "Reverse",
+                    "Reverse Half",
+                    "Reverse Double"
+                ]
+            },
+            {
+                "key": "Parameter 96",
+                "value": [
+                    "Normal",
+                    "Half",
+                    "Double",
+                    "Reverse",
+                    "Reverse Half",
+                    "Reverse Double"
+                ]
+            },
+            {
+                "key": "Parameter 97",
+                "value": [
+                    "Normal",
+                    "Half",
+                    "Double",
+                    "Reverse",
+                    "Reverse Half",
+                    "Reverse Double"
+                ]
+            },
+            {
+                "key": "Parameter 98",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 99",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 100",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 101",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            }
+        ],
         "info": {
             "version": 1,
             "type": "CompleteDescription"

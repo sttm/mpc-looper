@@ -9,6 +9,13 @@ ql=json.loads((ROOT/'skins/Q-Links.json').read_text())
 expected={f'Q-Link {q}':p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,18+n*10),(3+n*4,60+n),(4+n*4,-1))}
 assert ql['Program Mode Q-Links']==expected
 for entry in ql['Screen Mode Q-Links']['map'][:2]:assert entry['Q-Links']==expected
+# Fail packaging when native menu/choice labels are absent or stale.
+page=json.loads((ROOT/'skins/TUI.json').read_text())['pageData']
+labels={item['key']:item['value'] for item in page['replacementStrings']}
+params=json.loads((ROOT/'build/params.json').read_text())['params']
+for p in params:
+ if p.get('choices'):
+  assert labels.get(f'Parameter {p["index"]}')==p['choices'], f'Missing choice labels for parameter {p["index"]}: {p["name"]}'
 shutil.copy2(ROOT/'plugin.json',out/'plugin.json')
 if (out/'Plugin Skins').exists():shutil.rmtree(out/'Plugin Skins')
 shutil.copytree(ROOT/'skins',out/'Plugin Skins')

@@ -1,6 +1,6 @@
 # MPC Looper 1.0 acceptance plan
 
-Current public version: 0.6.1. Local playback/accuracy test build: 0.7.0. The version
+Current public version: 0.6.1. Local playback/accuracy test build: 0.7.1. The version
 number alone does not certify stability or hardware coverage.
 
 ## Existing foundation

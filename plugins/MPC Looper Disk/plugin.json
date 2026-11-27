@@ -1,7 +1,7 @@
 {
   "name": "MPC Looper",
   "manufacturer": "sttm",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "format": "vst2",
   "kind": "effect",
   "uid": "SnYq",

@@ -1,4 +1,4 @@
-# MPC Looper 0.7.0 local validation
+# MPC Looper 0.7.1 local validation
 
 Local test build, 2026-11-27. Native/ARMv7 hard-float/AArch64 for MPC OS
 3.10.1+ and External Plugin Support. UID SnYq, manufacturer sttm. Original
@@ -55,3 +55,11 @@ hardware-verified. Test menu touch input, FX transitions, edit locks, transport,
 original/processed exports, capture clicks and long sessions on MPC.
 No automatic physical recording-latency calibration is implemented.
 Preserve the ENTIRE Content folder, including sources, exports and sessions.
+
+## 0.7.1 UI correction
+
+0.7.0 hardware testing revealed an empty native FX menu: replacementStrings
+was empty despite valid DSP choice parameters. The skin now includes all
+discrete labels from the plugin schema. Packaging rejects missing/mismatched
+labels. 0.7.0 DSP/ASan results above remain the baseline; no DSP logic changed.
+The corrected native menu still needs a device retest.
