@@ -188,6 +188,16 @@ int main(){
      std::vector<uint8_t> state;for(int i=0;i<200;++i){block(500+i);cycle.saveExtraState(state);if(loop4::u32(state.data()+48)==64000)break;state.clear();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
      assert(state.size()>60&&loop4::u32(state.data()+48)==64000);
     }
+    // Gain coefficient caching must react to every actual fader target change.
+    {MPCLooper gain;gain.effect_=&effect;gain.host_=&host;gain.prepare(8000,128);
+     auto t=ctx;t.transport={};gain.set(Monitor,0);gain.set(Quantize,0);gain.set(RecAction,1);gain.set(ix(0,LENGTH),0);
+     auto blocks=[&](int count,float input){for(int b=0;b<count;++b){l.fill(input);r.fill(-input);audioCallback=true;gain.process(t);audioCallback=false;}};
+     gain.set(ix(0,REC),1);blocks(8,.1f);gain.set(ix(0,REC),1);blocks(1,0);gain.set(FaderMax,1);
+     for(float db:{-12.f,0.f,6.f,-24.f}){gain.set(ix(0,LEVEL),db);blocks(64,0);
+      float peak=0;for(float value:l)peak=std::max(peak,std::fabs(value));
+      assert(std::fabs(peak-.1f*std::pow(10.f,db/20.f))<.0001f);
+     }
+    }
     assert(audioNotifications.load()==0&&notifications.load()>0);
     std::cout<<"PASS proxy MIDI Learn parameters, selected capture/level, no audio-thread host notifications; real plugin in-place input, independent loops, audio chunk reload, individual WAV stems, session backup and restore\n";
 }

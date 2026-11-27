@@ -1,15 +1,15 @@
-# MPC Looper 0.6.1 — experimental disk streaming
+# MPC Looper 0.6.2 — experimental disk streaming
 
 Native stereo VST2 insert for MPC OS 3.10.1+, ARMv7 (Gen1) and AArch64 (Gen2).
 Four independent loops, pedal-style REC/DUB/PLAY, global transport pause,
 Sync Tempo/Warp, undo and individual/all-loop WAV export. UID **SnYq**.
 Designed for bounded audio-cache memory on 2 GB MPCs; physical MPC One validation is still required.
 
-**Experimental release. Keep a separate copy of your MPC project and the entire plugin Content folder before updating. New disk-reference states cannot be reopened by the earlier in-memory 0.3.1 build. The final 0.6.1 revision and Gen2 are offline-only; no hardware CPU or MPC One compatibility certification is claimed.**
+**Experimental release. Keep a separate copy of your MPC project and the entire plugin Content folder before updating. New disk-reference states cannot be reopened by the earlier in-memory 0.3.1 build. The final 0.6.2 revision and Gen2 are offline-only; no hardware CPU or MPC One compatibility certification is claimed.**
 
 ## Install
 
-Extract `mpc-looper-0.6.1-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.6.2-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -245,8 +245,8 @@ Source: https://github.com/sttm/mpc-looper
 With Docker Desktop running, from the repository root:
 
 ```
-./build.sh
-./build.sh sanitize
+./plugins/'MPC Looper Disk'/build.sh
+./plugins/'MPC Looper Disk'/build.sh sanitize
 ```
 
 Uses the shared vendored SDK, fonts and header-only Signalsmith dependencies.
@@ -261,7 +261,7 @@ VALIDATION.md. First-party code is MIT; dependency/font notices are in
 THIRD_PARTY.md. Physical texture originals and prompts are under
 assets/physical-v1/; only sized UI sprites are installed.
 
-## Q-Link selection trial (0.6.1)
+## Q-Link selection trial (0.6.2)
 
 On LOOPS, each loop header now wraps its native selector button with a
 Mouse Down -> Q-Link action targeting that loop's level parameter. Its Data
@@ -276,7 +276,7 @@ confirmed. Do not infer active-loop selection from unrelated host parameter poll
 STOP touch bounds are now 90 x 90, with no overlap with Undo or REC/PLAY; its
 white icon keeps the old size. Transport and stop timing are unchanged.
 
-## Fader maximum (0.6.1)
+## Fader maximum (0.6.2)
 
 SETUP FADER MAX selects 0 dB (default) or +6 dB as the top of each fader.
 The whole fader travel follows this range. Raising the limit preserves current
@@ -288,11 +288,29 @@ clamped at unity with the 0 dB ceiling. The on-screen fader spans the full range
 Original 89 parameter IDs/order are preserved; five parameters are appended.
 On a fresh instance, older projects without a saved ceiling use the 0 dB maximum.
 
-## Release downloads
+## Downloads
 
-https://github.com/sttm/mpc-looper/releases/tag/v0.6.1
+Published releases: https://github.com/sttm/mpc-looper/releases
 
-For copying to MPC OS 3.10.1+ use the combined `mpc-looper-0.6.1-mpc.zip`
-(VST2 Plugins layout) or `MPC-Looper-0.6.1-mpc-sdk.zip` (one plugin folder).
-The armv7 and aarch64 archives are the per-CPU Open MPC catalog packages.
-Preserve the full Content folder during every upgrade or uninstall.
+This local 0.6.2 test build is supplied as `mpc-looper-0.6.2-mpc.zip`, containing
+both ARM architectures inside the VST2 Plugins layout. No 0.6.2 public release
+or catalog update is claimed. Preserve the full Content folder during updates.
+
+## 0.6.2 performance changes
+
+Warp bypasses spectral processing at capture tempo and drains an active renderer
+through its existing fade-out when returning to that tempo. Disk look-ahead
+follows effective Warp demand, including active transitions.
+
+Asynchronous disk completion/error checks and source publication run once per
+audio block; capture, overdub and transport deadlines remain sample-accurate.
+The per-frame convenience API retains automatic checks. Atomic memory ordering
+and cache epoch protection are unchanged. Source tempo ratios and output gain
+coefficients are cached until their inputs change. Unchanged UI telemetry is
+not rewritten. The change-filtered host notification worker stays at 20 Hz.
+
+Identical PNGs share one image path, preserving pixels, animation frames,
+layout and orange Q-Link bounds. Fixed audio cache budget stays 16 MiB.
+
+This local test build has not been published or device-verified. Reverse,
+Half and Double controls are not part of this optimization-only revision.

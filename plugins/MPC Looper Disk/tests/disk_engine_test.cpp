@@ -1,3 +1,4 @@
+#define LOOP4_TEST_DSP_COUNTER
 #define LOOPER_DISK_TEST_HOOKS
 #include "DiskFiles.h"
 #include <cassert>
@@ -9,7 +10,7 @@
 struct Rig {
  std::shared_ptr<loopdisk::Store> store;std::unique_ptr<loop4::Engine> engine;std::array<float,4> levels{{1,1,1,1}};double beat=0;unsigned sr=8000;
  explicit Rig(const std::filesystem::path& root,int count=2){store=std::make_shared<loopdisk::Store>(root,std::string(32,'a'),sr,count);engine=std::make_unique<loop4::Engine>(sr,std::string(32,'a'),loop4::MaxSourceSeconds,count,0,store);for(int n=0;n<count;++n)engine->recordAction(n,1);store->start();}
- void render(unsigned frames,float value=0,bool pace=false){for(unsigned offset=0;offset<frames;offset+=128){engine->beginAudio();for(unsigned i=offset;i<std::min(frames,offset+128);++i){float l,r;engine->frame(value,-value,l,r,beat,levels,false);assert(std::isfinite(l)&&std::isfinite(r));beat+=2./sr;}engine->endAudio();if(pace)std::this_thread::sleep_for(std::chrono::microseconds(250));}}
+ void render(unsigned frames,float value=0,bool pace=false){for(unsigned offset=0;offset<frames;offset+=128){unsigned polls=engine->diskStatusPolls;engine->beginAudio();for(unsigned i=offset;i<std::min(frames,offset+128);++i){float l,r;engine->frame(value,-value,l,r,beat,levels,false);assert(std::isfinite(l)&&std::isfinite(r));beat+=2./sr;}engine->endAudio();assert(engine->diskStatusPolls==polls+1);if(pace)std::this_thread::sleep_for(std::chrono::microseconds(250));}}
  void command(int n,unsigned command,int bars=0){engine->beginAudio();engine->command(n,command,beat,120,4,0,bars);engine->endAudio();}
  void settle(){for(int i=0;i<1000&&engine->pendingDiskCommits();++i){render(128);std::this_thread::sleep_for(std::chrono::milliseconds(2));}assert(!engine->pendingDiskCommits());}
 };

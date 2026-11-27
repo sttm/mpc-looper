@@ -38,7 +38,7 @@ struct Slot {
     int current=-1,undo=-1,work=-1;
     double pos=0;unsigned written=0,targetLength=0,dubWritten=0,dubLength=0,dubStart=0;
     int plannedBars=0;double plannedBarBeats=4,dubBpm=120;bool boundary=true;
-    std::unique_ptr<WarpPlayer> warpPlayer;float audibleWarp=0;double cachedRatio=-1;int sincBand=0;
+    std::unique_ptr<WarpPlayer> warpPlayer;float audibleWarp=0;double cachedRatio=-1,cachedSourceBpm=-1,cachedTempoKey=-1;int sincBand=0;
     bool singleButton=false,recToDub=true;
     bool loopSynced=true,playSingle=false;int stopTiming=0;
     bool playing=false,recording=false,dubbing=false,dubArmed=false,finishDub=false;
@@ -66,7 +66,10 @@ public:
         for(int n=0;n<activeSlots;++n){auto& s=slots[n];for(int copy=0;copy<Copies;++copy){auto& b=s.data[copy];if(disk_){b.disk=&disk_->stream(unsigned(n),unsigned(copy));continue;}b.l.resize(capacity,memoryLimit!=0);b.r.resize(capacity,memoryLimit!=0);b.request.store(std::min(capacity,unsigned(rate*2)));if(!commit(b,b.request.load()))throw std::runtime_error("Cannot reserve loop RAM");}s.warpPlayer=std::make_unique<WarpPlayer>(sr);}
     }
     loopdisk::Store* diskStore()const{return disk_.get();}
-    void beginAudio(){if(disk_){disk_->beginAudio();for(auto& s:slots)s.cacheCheck=0;}}
+#ifdef LOOP4_TEST_DSP_COUNTER
+    unsigned diskStatusPolls=0;
+#endif
+    void beginAudio(){if(disk_){disk_->beginAudio();for(auto& s:slots)s.cacheCheck=0;pollDiskStatus();}}
     void endAudio(){if(disk_){for(auto& s:slots)s.audible.store(s.current,std::memory_order_release);disk_->endAudio();}}
     void playback(double bpm,bool sync,bool warp){
         bpm=std::clamp(bpm,20.,400.);warp=warp&&sync;
@@ -194,14 +197,7 @@ public:
         bool automatic=disk_&&!disk_->inAudio();if(automatic)for(auto& s:slots)s.cacheCheck=0;
         loopdisk::Store::FrameGuard diskGuard(disk_.get());
         struct AutomaticEnd {Engine* engine;bool enabled;~AutomaticEnd(){if(enabled)for(auto& slot:engine->slots)slot.audible.store(slot.current);}} automaticEnd{this,automatic};
-        for(int n=0;n<activeSlots;++n){auto& s=slots[n];
-            if(s.current>=0&&s.data[s.current].disk){auto* stream=s.data[s.current].disk;
-                if(stream->error()){diskError_[n]=true;abortWork(s);s.dubbing=false;s.work=-1;
-                    int previous=s.published.load();if(previous>=0&&previous!=s.current&&!s.data[previous].disk->error())s.current=previous;else s.playing=false;
-                    s.cacheCheck=0;}
-                else if(stream->complete())s.published.store(s.current);
-            }
-        }
+        if(automatic)pollDiskStatus();
         inL=clean(inL);inR=clean(inR);
         const float clockStep=float(1/(rate*.005));
         clockGate_+=std::clamp((clockRunning_?1.f:0.f)-clockGate_,-clockStep,clockStep);
@@ -234,15 +230,22 @@ public:
             if(s.pos>=b.length)s.pos=0;
             if(s.dubArmed&&(s.boundary||s.singleButton)&&s.playing){s.dubArmed=false;beginDub(n,!s.singleButton);}
             s.boundary=false;
-            double ratio=sync_?tempo_/b.bpm:1;
-            if(ratio!=s.cachedRatio){s.cachedRatio=ratio;s.sincBand=SincTable::band(ratio);}
+            double tempoKey=sync_?tempo_:0;
+            if(b.bpm!=s.cachedSourceBpm||tempoKey!=s.cachedTempoKey){
+                s.cachedSourceBpm=b.bpm;s.cachedTempoKey=tempoKey;
+                s.cachedRatio=sync_?tempo_/b.bpm:1;s.sincBand=SincTable::band(s.cachedRatio);
+            }
+            double ratio=s.cachedRatio;
             AudioSource source=b.source();float renderedL,renderedR;
             if(!s.playing&&s.gate<=0&&!s.dubbing){s.warpPlayer->suspend();s.pos=AudioSource::wrap(s.pos+ratio,b.length);continue;}
-            float wanted=warp_&&std::fabs(ratio-1)>1e-8?1.f:0.f;
+            bool wantsWarp=warp_&&std::fabs(ratio-1)>1e-8;
+            float wanted=wantsWarp?1.f:0.f;
             s.audibleWarp+=std::clamp(wanted-s.audibleWarp,-1.f/256,1.f/256);
             if(b.disk&&(s.cacheCheck++%64==0)){
-                unsigned behind=warp_?s.warpPlayer->lookBehind():16;
-                unsigned ahead=warp_?s.warpPlayer->lookAhead(ratio):unsigned(std::ceil(64*ratio))+32;
+                // An active renderer still needs its look-ahead during fade-out.
+                bool spectral=wantsWarp||s.warpPlayer->active();
+                unsigned behind=spectral?s.warpPlayer->lookBehind():16;
+                unsigned ahead=spectral?s.warpPlayer->lookAhead(ratio):unsigned(std::ceil(64*ratio))+32;
                 unsigned first=unsigned(AudioSource::wrap(std::floor(s.pos)-behind,b.length));
                 s.sourceReady=source.ready(first,std::min(b.length,behind+ahead));
                 b.disk->requestCursor(unsigned(s.pos));if(!s.sourceReady){disk_->miss();s.warpPlayer->suspend();}
@@ -251,8 +254,8 @@ public:
                 s.diskFade=std::max(0.f,s.diskFade-float(1/(rate*.005)));renderedL=s.lastRenderedL;renderedR=s.lastRenderedR;
                 if(s.dubbing){abortWork(s);s.dubbing=false;s.work=-1;s.finishDub=false;diskError_[n]=true;}
             }else {
-                if(warp_||s.warpPlayer->active()){
-                    s.warpPlayer->sample(source,s.pos,ratio,s.sincBand,warp_,renderedL,renderedR);
+                if(wantsWarp||s.warpPlayer->active()){
+                    s.warpPlayer->sample(source,s.pos,ratio,s.sincBand,wantsWarp,renderedL,renderedR);
                     if(s.audibleWarp<1){float rawL,rawR;SincTable::read(source,s.pos,s.sincBand,rawL,rawR);
                         renderedL=rawL+(renderedL-rawL)*s.audibleWarp;renderedR=rawR+(renderedR-rawR)*s.audibleWarp;}
                 }else SincTable::read(source,s.pos,s.sincBand,renderedL,renderedR);
@@ -296,6 +299,19 @@ public:
     }
     bool editing()const {for(const auto& s:slots)if(s.recording||s.dubbing||s.armRecord||s.dubArmed||(s.current>=0&&s.data[s.current].disk&&!s.data[s.current].disk->complete()&&!s.data[s.current].disk->error()))return true;return false;}
 private:
+    void pollDiskStatus(){
+#ifdef LOOP4_TEST_DSP_COUNTER
+        ++diskStatusPolls;
+#endif
+        for(int n=0;n<activeSlots;++n){auto& s=slots[n];
+            if(s.current>=0&&s.data[s.current].disk){auto* stream=s.data[s.current].disk;
+                if(stream->error()){diskError_[n]=true;abortWork(s);s.dubbing=false;s.work=-1;
+                    int previous=s.published.load();if(previous>=0&&previous!=s.current&&!s.data[previous].disk->error())s.current=previous;else s.playing=false;
+                    s.cacheCheck=0;}
+                else if(stream->complete())s.published.store(s.current);
+            }
+        }
+    }
     std::array<bool,Slots> busy_{},tooLong_{},memoryLimited_{},diskError_{};
     size_t memoryLimit_=0;std::shared_ptr<loopdisk::Store> disk_;std::atomic<size_t> allocated_{0};std::atomic<bool> memoryIssue_{false};
     static void publishChosen(Slot& s){if(s.current<0||!s.data[s.current].disk||s.data[s.current].disk->complete())s.published.store(s.current);}

@@ -50,6 +50,21 @@ int main(){
   for(int i=0;i<sr;++i){float l,r;e.frame(0,0,l,r,0,levels,false);assert(l==0&&r==0);}
   unsigned after=0;for(int n=0;n<count;++n)after+=e.slots[n].warpPlayer->processCalls;assert(before==after);
  }
+ // Warp at the capture tempo needs no FFT; returning from a changed tempo
+ // must finish fade-out, then stop spectral processing while playback continues.
+ {loop4::Engine e(sr,std::string(32,'e'),2,2);e.import(0,original.data(),right.data(),sr,120);
+  e.playback(120,true,true);float l=0,r=0;audio=true;
+  for(int i=0;i<8192;++i)e.frame(0,0,l,r,0,levels,false);
+  assert(e.slots[0].warpPlayer->processCalls==0&&!e.slots[0].warpPlayer->active());
+  e.playback(150,true,true);for(int i=0;i<sr;++i)e.frame(0,0,l,r,0,levels,false);
+  assert(e.slots[0].warpPlayer->processCalls>0);
+  e.playback(120,true,true);float previous=l;float jump=0;
+  for(int i=0;i<8192;++i){e.frame(0,0,l,r,0,levels,false);jump=std::max(jump,std::fabs(l-previous));previous=l;assert(std::isfinite(l)&&std::isfinite(r));}
+  unsigned calls=e.slots[0].warpPlayer->processCalls;
+  assert(!e.slots[0].warpPlayer->active()&&jump<.15f);
+  for(int i=0;i<8192;++i)e.frame(0,0,l,r,0,levels,false);
+  assert(e.slots[0].warpPlayer->processCalls==calls);audio=false;
+ }
  // Dynamic BPM changes: bounded output and preserved read-only source audio.
  {loop4::Engine e(sr,std::string(32,'e'),2,2);e.import(0,original.data(),right.data(),sr,120);e.playback(120,true,true);
   audio=true;for(int block=0;block<1000;++block){e.playback(90+double(block)*.09,true,true);for(int i=0;i<128;++i){float l,r;e.frame(0,0,l,r,0,levels,false);assert(std::isfinite(l)&&std::fabs(l)<1&&std::isfinite(r));}}audio=false;

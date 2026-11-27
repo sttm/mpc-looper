@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 from looper_artwork import wordmark
-import sys,shutil,math
+import sys,shutil,math,json,hashlib
 from PIL import Image,ImageDraw,ImageFont
 ROOT=Path(__file__).resolve().parents[1]; SDK=ROOT.parent.parent/'vendor/mpc-plugin-builder-sdk'
 sys.path.insert(0,str(SDK/'tools'));import gen_ui as ui
@@ -261,3 +261,26 @@ preview4=preview.copy()
 for im in (preview,preview4):pd=ImageDraw.Draw(im);text(pd,(390,16),'120.0',25);text(pd,(850,19),'READY',19)
 (ROOT/'build').mkdir(exist_ok=True);preview.save(ROOT/'build/UI-preview.png');preview4.save(ROOT/'build/UI-preview-4.png')
 print('Generated physical-material four-loop UI:',S)
+
+# Reuse byte-identical PNGs by one runtime path. Rendering and frame counts
+# are unchanged; the host can cache the common texture across controls.
+aliases={};canonical={};decoded_before=decoded_after=0
+for path in sorted(S.glob('*.png')):
+ with Image.open(path) as im:decoded_before+=im.width*im.height*4
+ digest=hashlib.sha256(path.read_bytes()).hexdigest()
+ if digest in canonical:aliases[path.name]=canonical[digest]
+ else:
+  canonical[digest]=path.name
+  with Image.open(path) as im:decoded_after+=im.width*im.height*4
+def reuse_images(value):
+ if isinstance(value,dict):
+  for key,item in value.items():
+   if key in ('image','onImage','offImage') and isinstance(item,str):value[key]=aliases.get(item,item)
+   else:reuse_images(item)
+ elif isinstance(value,list):
+  for item in value:reuse_images(item)
+document=json.loads((S/'TUI.json').read_text());reuse_images(document)
+(S/'TUI.json').write_text(json.dumps(document,indent=2)+'\n')
+for name in aliases:(S/name).unlink()
+(ROOT/'build/skin-dedup.json').write_text(json.dumps(dict(aliases=aliases,decoded_rgba_before=decoded_before,decoded_rgba_after=decoded_after),indent=2)+'\n')
+print('Shared PNG paths:',len(aliases),'removed; decoded RGBA saving MiB:',(decoded_before-decoded_after)/1048576)

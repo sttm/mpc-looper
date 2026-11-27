@@ -41,13 +41,14 @@ class MPCLooper final : public mpc::Plugin {
     std::string root_,instanceId_=newId();
     std::thread worker_;std::atomic<bool> running_{true};
     double beat_=0;HostTimeline timeline_;
+    std::array<float,4> cachedGainDb_{{-1000,-1000,-1000,-1000}},cachedLinearGain_{{1,1,1,1}};
     unsigned exportSequence_=0,lastDiskMisses_=0;int statusHold_=0,diskMissHold_=0;
     struct Reader {
         MPCLooper& p;loop4::Engine* engine;
         explicit Reader(MPCLooper& owner):p(owner){p.readers_.fetch_add(1);engine=p.active_.load();}
         ~Reader(){p.readers_.fetch_sub(1);}
     };
-    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=601;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
+    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=602;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
     float faderCeiling()const{return getInt(FaderMax)?6.f:0.f;}
     void syncFaderUi(int n){
         bool previous=syncing_;syncing_=true;
@@ -61,6 +62,12 @@ class MPCLooper final : public mpc::Plugin {
         syncing_=previous;mark(SelectedLoop);mark(SelectedLevel);
     }
     void flushFaderSelection(){int n=pendingFaderSelection_.exchange(-1);if(n>=0&&n<4)selectFromFader(n);}
+    // Telemetry is polled by the UI worker. Avoid rewriting an unchanged
+    // normalized value and re-entering parameterChanged on every audio block.
+    void telemetry(int index,float value){
+        float normalized=param(index).toNormalised(value);
+        if(getNormalised(index)!=normalized)setNormalised(index,normalized);
+    }
     void mark(int i){notify_[size_t(i)/32].fetch_or(1u<<(i%32));}
     void message(const std::string& text){{std::lock_guard<std::mutex> lock(messageMutex_);message_=text;}set(FileStatus,1-get(FileStatus));mark(FileStatus);}
     void adopt(loop4::Engine& engine){std::lock_guard<std::mutex> lock(ownerMutex);
@@ -242,7 +249,7 @@ public:
         if(position.restart)e->restart(beat_);
         else if(position.anchor)beat_=position.beat;
         if(e->takeEditEnded()&&statusHold_<=0)tempoEditEnded_.store(true);
-        if(statusHold_<=0){set(Tempo,float(bpm));set(WarpState,!getBool(SyncTempo)?0.f:!getBool(Warp)?1.f:e->warming()?2.f:3.f);}
+        if(statusHold_<=0){telemetry(Tempo,float(bpm));telemetry(WarpState,!getBool(SyncTempo)?0.f:!getBool(Warp)?1.f:e->warming()?2.f:3.f);}
         double gridBeat=position.available?position.beat:beat_;
         if(getInt(Quantize)==2&&t.ppqValid&&std::isfinite(t.barStartPpq))gridBeat-=t.barStartPpq;
         double measureGrid=position.available&&t.ppqValid&&std::isfinite(t.barStartPpq)?position.beat-t.barStartPpq:gridBeat;
@@ -274,7 +281,9 @@ public:
             else if((core&loop4::Stop)&&getInt(StopModeFirst+n)==1)commandGrid=position.available?position.beat:beat_;
             else if((core&loop4::Rec)&&e->slots[n].current>=0&&!e->slots[n].playing&&getInt(ResumeMode)==1)commandGrid=measureGrid;
             if(core)e->command(n,core,beat_,bpm,bar,getInt(Quantize),bars,commandGrid);
-            levels[n]=std::pow(10.f,std::min(get(ix(n,LEVEL)),faderCeiling())/20.f);
+            float db=std::min(get(ix(n,LEVEL)),faderCeiling());
+            if(db!=cachedGainDb_[n]){cachedGainDb_[n]=db;cachedLinearGain_[n]=std::pow(10.f,db/20.f);}
+            levels[n]=cachedLinearGain_[n];
         }
         const float* inL=ctx.inputs[0];const float* inR=ctx.numInputs>1?ctx.inputs[1]:inL;
         float* outL=ctx.outputs[0];float* outR=ctx.numOutputs>1?ctx.outputs[1]:outL;
@@ -284,10 +293,10 @@ public:
         }
         e->endAudio();
         if(auto* disk=e->diskStore()){unsigned misses=disk->readMisses();if(misses!=lastDiskMisses_)diskMissHold_=int(e->rate/2);else diskMissHold_=std::max(0,diskMissHold_-ctx.numFrames);lastDiskMisses_=misses;
-            if(statusHold_<=0){set(DiskState,e->diskProblem()?3.f:e->pendingDiskCommits()?1.f:diskMissHold_>0?2.f:0.f);set(DiskMisses,float(misses));set(DiskErrors,float(disk->writeErrors()+disk->ioErrors()));set(DiskLock,disk->locked()?1.f:0.f);set(DiskCache,float(disk->cacheBytes()/1048576.));}}
+            if(statusHold_<=0){telemetry(DiskState,e->diskProblem()?3.f:e->pendingDiskCommits()?1.f:diskMissHold_>0?2.f:0.f);telemetry(DiskMisses,float(misses));telemetry(DiskErrors,float(disk->writeErrors()+disk->ioErrors()));telemetry(DiskLock,disk->locked()?1.f:0.f);telemetry(DiskCache,float(disk->cacheBytes()/1048576.));}}
         editing_.store(e->editing()?1:0);playing_.store(e->hasPlayback()?1:0);
         if(statusHold_>0)statusHold_-=ctx.numFrames;
-        else for(int n=0;n<4;++n){auto v=e->view(n);set(ix(n,STATUS),float(v.state));set(ix(n,PROGRESS),std::round(v.progress*255)/255);}
+        else for(int n=0;n<4;++n){auto v=e->view(n);telemetry(ix(n,STATUS),float(v.state));telemetry(ix(n,PROGRESS),std::round(v.progress*255)/255);}
     }
 };
 MPC_PLUGIN_ENTRY(MPCLooper)
