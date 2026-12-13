@@ -9,8 +9,8 @@ int main(){
     assert(root.filename()=="test-profile"||root.filename()=="sanitize-profile");
     std::filesystem::remove_all(root/"Content");
     AEffect effect{};MPCLooper plugin;plugin.effect_=&effect;plugin.host_=&host;
-    assert(plugin.numParams()==102&&plugin.getInt(ResumeMode)==0);
-    for(int n=0;n<4;++n){assert(plugin.getInt(ix(n,LENGTH))==3);assert(plugin.getBool(LoopSyncFirst+n));assert(plugin.getInt(PlayModeFirst+n)==0&&plugin.getInt(StopModeFirst+n)==0);}
+    assert(plugin.numParams()==122&&plugin.getInt(ResumeMode)==0);
+    for(int n=0;n<4;++n){assert(plugin.getInt(ix(n,LENGTH))==3);assert(plugin.getInt(RecAction+n)==0);assert(plugin.getBool(LoopSyncFirst+n));assert(plugin.getInt(PlayModeFirst+n)==0&&plugin.getInt(StopModeFirst+n)==0);}
     std::array<float,128> l{},r{};float* channels[]={l.data(),r.data()};
     mpc::ProcessContext ctx{};ctx.inputs=channels;ctx.outputs=channels;ctx.numInputs=2;ctx.numOutputs=2;ctx.numFrames=128;ctx.sampleRate=8000;
     auto render=[&](int blocks,float value){for(int b=0;b<blocks;++b){l.fill(value);r.fill(-value);audioCallback=true;plugin.process(ctx);audioCallback=false;}};
@@ -34,6 +34,26 @@ int main(){
         for(unsigned n=0;n<count;++n){assert(pos<state.size());unsigned length=state[pos++];pos+=length+8;assert(pos<=state.size());}
         state.resize(pos+4);std::fill(state.begin()+pos,state.end(),uint8_t{0});return state;
     };
+    assert(plugin.getBool(SyncTempo));
+    for(int n=0;n<4;++n)assert(plugin.getBool(SlotSyncFirst+n)&&!plugin.getBool(SlotWarpFirst+n));
+    // Legacy writes fan out; appended values then restore independent choices.
+    plugin.set(SyncTempo,1);plugin.set(Warp,1);plugin.set(Quantize,1);
+    for(int n=0;n<4;++n){assert(plugin.getBool(SlotSyncFirst+n)&&plugin.getBool(SlotWarpFirst+n));assert(plugin.getInt(SlotQuantFirst+n)==1);}
+    plugin.set(SlotSyncFirst+1,0);assert(!plugin.getBool(SlotWarpFirst+1));
+    assert(plugin.getBool(SlotSyncFirst)&&plugin.getBool(SlotWarpFirst));
+    plugin.set(SlotQuantFirst+2,0);assert(plugin.getInt(SlotQuantFirst)==1);
+    auto independent=parameterOnly(plugin.internalSaveState());
+    plugin.set(SyncTempo,0);plugin.set(Quantize,2);
+    assert(plugin.internalLoadState(independent.data(),independent.size()));plugin.reset();
+    assert(plugin.getBool(SlotWarpFirst)&&!plugin.getBool(SlotSyncFirst+1));
+    assert(plugin.getInt(SlotQuantFirst+2)==0&&plugin.getInt(SlotQuantFirst)==1);
+    // Restore pre-0.7.4 parameter-only state into an already edited instance.
+    auto legacy=independent;size_t cursor=12;
+    for(int n=0;n<102;++n){unsigned len=legacy[cursor++];cursor+=len+8;}
+    legacy.resize(cursor+4);std::fill(legacy.begin()+cursor,legacy.end(),uint8_t{0});loopdisk::put32(legacy.data()+8,102);
+    assert(plugin.internalLoadState(legacy.data(),legacy.size()));plugin.reset();
+    for(int n=0;n<4;++n){assert(plugin.getBool(SlotSyncFirst+n)&&plugin.getBool(SlotWarpFirst+n));assert(plugin.getInt(SlotQuantFirst+n)==1);}
+    plugin.set(SyncTempo,0);plugin.set(Quantize,2);
     // Ceiling changes preserve gain unless reducing the maximum; native UI spans the full range.
     assert(plugin.getInt(FaderMax)==0);
     for(int n=0;n<4;++n)assert(plugin.get(UiLevelFirst+n)==1&&plugin.get(ix(n,LEVEL))==0);
@@ -85,7 +105,7 @@ int main(){
     plugin.loadExtraState(oldTwo.data(),oldTwo.size());plugin.reset();waitState(0,loop4::Playing);
     std::vector<uint8_t> upgraded;plugin.saveExtraState(upgraded);assert(loop4::u32(upgraded.data()+44)==4);
     // Proxy controls are automatable host parameters, independent of direct MIDI delivery.
-    // Each native Q-Link bank: level, length, Rec Action; Q4 is unassigned.
+    // Each native Q-Link bank: level, length, Rec Action, Start Rec.
     for(int n=0;n<4;++n){plugin.set(ix(n,LEVEL),-float(n));assert(plugin.getInt(SelectedLoop)==n);
         plugin.set(ix(n,LENGTH),0);assert(plugin.getInt(SelectedLoop)==n);}
     plugin.set(ix(0,LEVEL),0);
@@ -147,7 +167,7 @@ int main(){
     ctx.transport.playing=true;render(3,0);assert(plugin.getInt(ix(0,STATUS))==loop4::Playing);
     assert(plugin.get(ix(0,PROGRESS))!=position);
     plugin.set(ix(0,STOP),1);render(3,0);position=plugin.get(ix(0,PROGRESS));render(3,0);
-    assert(plugin.get(ix(0,PROGRESS))!=position&&plugin.getInt(ix(0,STATUS))==loop4::Stopped);
+    assert(position==0&&plugin.get(ix(0,PROGRESS))==position&&plugin.getInt(ix(0,STATUS))==loop4::Stopped);
     ctx.transport.playing=false;position=plugin.get(ix(0,PROGRESS));render(20,0);assert(plugin.get(ix(0,PROGRESS))==position);
     // Running song jumps/wraps must not change loop phase. A paused cursor
     // move requests loop zero on resume, regardless of the chosen destination.
@@ -201,7 +221,7 @@ int main(){
     // The wrapper rejects host-automation FX changes during capture and renders
     // Current Playback FX to WAV even when global Sync Tempo is off.
     {MPCLooper fx;fx.effect_=&effect;fx.host_=&host;fx.prepare(8000,128);auto t=ctx;t.transport={};
-     fx.set(Monitor,0);fx.set(Quantize,0);fx.set(RecAction,1);fx.set(ix(0,LENGTH),0);
+     fx.set(SyncTempo,0);fx.set(Monitor,0);fx.set(Quantize,0);fx.set(RecAction,1);fx.set(ix(0,LENGTH),0);
      auto blocks=[&](int count,float input){for(int b=0;b<count;++b){l.fill(input);r.fill(-input);audioCallback=true;fx.process(t);audioCallback=false;}};
      fx.set(FxFirst,1);fx.set(ix(0,REC),1);blocks(20,0);
      assert(fx.getInt(ix(0,STATUS))==loop4::EditLocked&&fx.getInt(FxFirst)==1);
@@ -221,6 +241,142 @@ int main(){
      auto original=exportOne(0);assert(loop4::u32(original.data()+40)==1024*6&&std::fabs(sample(original)-.2f)<2e-7f);
      auto savedFx=fx.internalSaveState();fx.set(FxFirst,0);blocks(1,0);
      assert(fx.internalLoadState(savedFx.data(),savedFx.size()));fx.reset();blocks(20,0);assert(fx.getInt(FxFirst)==4);
+    }
+    {
+        MPCLooper clear;clear.prepare(8000,128);
+        auto t=ctx;t.transport={};
+        auto blocks=[&](int count){for(int i=0;i<count;++i){l.fill(.2f);r.fill(-.15f);clear.process(t);}};
+        clear.set(Quantize,0);clear.set(RecAction,1);
+        clear.set(SlotWarpFirst,1);clear.set(SlotSyncFirst+1,0);clear.set(FxFirst+1,5);
+        for(int mode=1;mode<=5;++mode){
+            t.transport.valid=false;
+            clear.set(ix(0,REC),1);blocks(8);
+            assert(clear.getInt(ix(0,STATUS))==loop4::Recording);
+            clear.set(ix(0,REC),1);blocks(4);
+            clear.set(FxFirst,float(mode));blocks(2);
+            assert(clear.getInt(FxFirst)==mode);
+            // Exercise both the live fade and immediate clear on global STOP.
+            t.transport.valid=mode%2==0;t.transport.playing=false;
+            clear.set(ix(0,CLEAR),1);blocks(2);
+            assert(clear.getInt(ix(0,STATUS))==loop4::Empty&&clear.getInt(FxFirst)==0);
+            assert(clear.getBool(SlotSyncFirst)&&clear.getBool(SlotWarpFirst));
+            assert(clear.getInt(FxFirst+1)==5&&!clear.getBool(SlotSyncFirst+1));
+            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        }
+        // A preselected mode on an empty slot must also clear before the next REC.
+        clear.set(FxFirst+2,4);blocks(1);clear.set(ix(2,CLEAR),1);blocks(1);
+        clear.set(StartRecordFirst+2,1);blocks(2);
+        assert(clear.getInt(ix(2,STATUS))==loop4::Recording);
+        std::cout<<"PASS factory Sync Tempo on, per-loop CLEAR to forward 1x, all speeds and directions, subsequent capture\n";
+    }
+    // Exercise the real background worker with two independently frozen loops.
+    {
+     MPCLooper bake;bake.prepare(8000,128);bake.reset();
+     auto t=ctx;t.transport={};
+     auto blocks=[&](int count,float input){
+      for(int b=0;b<count;++b){l.fill(input);r.fill(-input);bake.process(t);}
+     };
+     bake.set(Quantize,0);
+     for(int n=0;n<2;++n){
+      bake.set(RecAction+n,1);bake.set(ix(n,LENGTH),0);
+      bake.set(ix(n,REC),1);blocks(20,.1f);
+      bake.set(ix(n,REC),1);blocks(2,0);
+     }
+     bake.set(FxFirst,4);bake.set(FxFirst+1,1);
+     bake.set(SlotWarpFirst,1);bake.set(SlotWarpFirst+1,1);
+     auto waitFrozen=[&](int n){
+      bake.set(SelectedLoop,float(n));
+      for(int i=0;i<600;++i){
+       blocks(2,0);
+       if(bake.getInt(WarpState)==4)return;
+       std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      assert(false&&"Background Warp did not switch to frozen playback");
+     };
+     waitFrozen(0);waitFrozen(1);
+     bake.set(ix(1,STOP),1);blocks(4,0);
+     std::this_thread::sleep_for(std::chrono::milliseconds(350));
+     blocks(2,0);bake.set(ix(1,REC),1);blocks(3,0);
+     assert(bake.getInt(ix(1,STATUS))==loop4::Playing && bake.getInt(WarpState)==4);
+     bake.set(FxFirst,1);bake.set(SelectedLoop,0);blocks(2,0);
+     assert(bake.getInt(WarpState)!=4);
+     waitFrozen(0);
+     bake.set(SlotWarpFirst,0);blocks(1,0);assert(bake.getInt(WarpState)==1);
+    }
+    std::cout<<"PASS automatic freeze for two loops, direction change refreeze, Warp off fallback\n";
+    // Per-loop capture deadlines use the slot grid, not the legacy global grid.
+    for(int q=0;q<3;++q){MPCLooper timing;timing.prepare(8000,128);timing.reset();
+     mpc::ProcessContext tc=ctx;tc.transport.valid=true;tc.transport.playing=true;
+     tc.transport.tempoValid=tc.transport.ppqValid=true;tc.transport.bpm=120;
+     tc.transport.ppqPos=0;tc.transport.barStartPpq=0;
+     auto step=[&](int count){for(int b=0;b<count;++b){l.fill(0);r.fill(0);audioCallback=true;timing.process(tc);audioCallback=false;tc.transport.ppqPos+=128*2./8000;}};
+     step(20);timing.set(SlotQuantFirst+q,float(q));tc.transport.ppqPos=1.25;
+     timing.set(ix(q,REC),1);step(1);
+     assert(timing.getInt(ix(q,STATUS))==(q?loop4::Armed:loop4::Recording));
+     if(q){int frames=q==1?3000:11000;step(frames/128-1);assert(timing.getInt(ix(q,STATUS))==loop4::Armed);
+      step(2);assert(timing.getInt(ix(q,STATUS))==loop4::Recording);}
+    }
+    std::cout<<"PASS independent OFF/BEAT/BAR capture deadlines, per-loop parameter round trip and legacy migration\n";
+    {
+        MPCLooper cold;
+        cold.internalSetSampleRate(8000);
+        cold.internalSetBlockSize(128);
+        cold.set(RecAction,1);cold.set(Quantize,0);
+        cold.set(ix(0,REC),1);
+        auto tick=[&]{l.fill(.25f);r.fill(-.15f);cold.internalProcess(channels,channels,128);};
+        for(int i=0;i<500&&cold.getInt(ix(0,STATUS))!=loop4::Recording;++i){
+            tick();std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        assert(cold.getInt(ix(0,STATUS))==loop4::Recording);
+        cold.set(ix(0,REC),1);tick();
+        auto snapshot=[&]{
+            std::vector<uint8_t> data;
+            cold.saveExtraState(data);
+            return data;
+        };
+        std::vector<uint8_t> before;
+        for(int i=0;i<500;++i){
+            tick();before=snapshot();if(!std::memcmp(before.data(),"STTMDSK1",8)&&loop4::u32(before.data()+48))break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        const unsigned frames=loop4::u32(before.data()+48);
+        assert(frames>=128);
+        cold.internalSetSampleRate(16000);
+        for(int i=0;i<500;++i){
+            tick();auto current=snapshot();
+            if(loop4::u32(current.data()+8)==16000){assert(loop4::u32(current.data()+48)==2*frames);break;}
+            assert(i<499);std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        std::cout<<"PASS cold host without resume, queued record and live sample-rate migration\n";
+    }
+    {
+        MPCLooper pads;pads.prepare(8000,128);
+        auto transport=ctx;transport.transport={};
+        auto blocks=[&](int count){for(int i=0;i<count;++i){l.fill(.1f);r.fill(-.15f);pads.process(transport);}};
+        pads.set(Quantize,1);
+        for(int n=0;n<4;++n){
+            pads.set(ix(n,LENGTH),1); // One bar at 120 BPM
+            blocks(1);
+            pads.set(StartRecordFirst+n,1);pads.set(StartRecordFirst+n,0);blocks(1);
+            assert(pads.getInt(ix(n,STATUS))==loop4::Armed);
+            for(int i=0;i<200&&pads.getInt(ix(n,STATUS))!=loop4::Overdub;++i){
+                pads.set(StartRecordFirst+n,1);blocks(1); // repeated highs cannot cancel ARMED or REC
+                assert(pads.getInt(ix(n,STATUS))!=loop4::Empty);
+            }
+            assert(pads.getInt(ix(n,STATUS))==loop4::Overdub);
+            pads.set(StartRecordFirst+n,1);blocks(1);
+            assert(pads.getInt(ix(n,STATUS))==loop4::Overdub);
+            pads.set(ix(n,REC),1);blocks(130);
+            assert(pads.getInt(ix(n,STATUS))==loop4::Playing);
+            pads.set(ix(n,STOP),1);blocks(2);
+            pads.set(StartRecordFirst+n,1);blocks(1);
+            assert(pads.getInt(ix(n,STATUS))==loop4::Stopped);
+        }
+        auto savedPads=parameterOnly(pads.internalSaveState());
+        pads.set(RecAction,1);
+        assert(pads.internalLoadState(savedPads.data(),savedPads.size()));
+        assert(pads.getInt(RecAction)==0);
+        std::cout<<"PASS four independent Start Rec pulses, quantized capture, default REC>DUB, occupied loop protection\n";
     }
     assert(audioNotifications.load()==0&&notifications.load()>0);
     std::cout<<"PASS proxy MIDI Learn parameters, selected capture/level, no audio-thread host notifications; real plugin in-place input, independent loops, audio chunk reload, individual WAV stems, session backup and restore\n";

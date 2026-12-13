@@ -48,8 +48,8 @@ struct SignalsmithStretch {
 	
 	void reset() {
 		stft.reset(0.1);
-		stashedInput = stft.input;
-		stashedOutput = stft.output;
+        // configure() already sizes both snapshots. The reset block counter
+        // forces process() to capture fresh windows before the first swap.
 		
 		prevInputOffset = -1;
 		_channelBands.assign(_channelBands.size(), Band());
@@ -138,11 +138,12 @@ struct SignalsmithStretch {
 	// You should ideally feed it `seekLength()` frames of input, unless it's directly after a `.reset()` (in which case `.outputSeek()` might be a better choice)
 	template<class Inputs>
 	void seek(Inputs &&inputs, int inputSamples, double playbackRate) {
-		tmpProcessBuffer.resize(0);
 		tmpProcessBuffer.resize(stft.blockSamples() + stft.defaultInterval());
 
 		int startIndex = std::max<int>(0, inputSamples - int(tmpProcessBuffer.size())); // start position in input
 		int padStart = int(tmpProcessBuffer.size() + startIndex) - inputSamples; // start position in tmpProcessBuffer
+		// Both channels overwrite the suffix. Only pre-roll padding needs clearing.
+		std::fill_n(tmpProcessBuffer.begin(), padStart, Sample(0));
 
 		Sample totalEnergy = 0;
 		for (int c = 0; c < channels; ++c) {
@@ -215,7 +216,7 @@ struct SignalsmithStretch {
 		auto copyInput = [&](int toIndex){
 
 			int length = std::min<int>(int(stft.blockSamples() + stft.defaultInterval()), toIndex - prevCopiedInput);
-			tmpProcessBuffer.resize(length);
+			if (size_t(length) > tmpProcessBuffer.size()) tmpProcessBuffer.resize(length);
 			int offset = toIndex - length;
 			for (int c = 0; c < channels; ++c) {
 				auto &&inputBuffer = inputs[c];

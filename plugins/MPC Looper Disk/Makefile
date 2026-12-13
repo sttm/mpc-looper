@@ -6,6 +6,13 @@ HEADERS := src/HostTimeline.h src/DiskAudio.h src/DiskFiles.h src/AudioMemory.h 
 SHARED := -shared -fPIC -fvisibility=hidden -fvisibility-inlines-hidden
 OUT := build/sttm - VST - MPC Looper
 .PHONY: all native arm32 arm64 test skin package sanitize disk-sanitize fx-sanitize control-sanitize
+.PHONY: standby-test
+standby-test: native build/vst_perf
+	MPC_PLUGIN_FOLDER="$(CURDIR)/build/standby-profile" timeout 100 ./build/vst_perf build/native/mpc-looper.so standby
+build/vst_perf: tests/vst_perf.cpp $(SDK)/framework/mpc_vst2_abi.h
+	mkdir -p build
+	$(CXX) $(FLAGS) $< -o $@ -ldl
+
 all: native arm32 arm64 test package
 native: build/native/mpc-looper.so
 build/native/mpc-looper.so: $(SOURCES) $(HEADERS)

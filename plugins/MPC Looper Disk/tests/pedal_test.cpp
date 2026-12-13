@@ -174,5 +174,18 @@ int main(){
  Rig timedRec;timedRec.e.loopOptions(0,true,false,2);timedRec.tap();timedRec.run(200,.1f);
  timedRec.e.command(0,loop4::Stop,timedRec.beat,120,4,0,0,3.975);timedRec.run(100,.2f);assert(timedRec.e.slots[0].recording);
  timedRec.run(1,.9f);{auto p=timedRec.e.pin(0);assert(p&&p.buffer->length==300&&!timedRec.e.slots[0].playing);}
+ {
+  loop4::Engine modes(8000,std::string(32,'e'),2,4);std::vector<float> source(16000,.1f);
+  for(int n=0;n<4;++n){modes.import(n,source.data(),source.data(),16000,120);modes.recordAction(n,1);}
+  std::array<bool,4> sync{{false,true,true,false}},warp{{false,false,true,false}};
+  modes.playback(150,sync,warp);std::array<float,4> gains{{1,1,1,1}};
+  for(unsigned i=0;i<512;++i){float l,r;modes.frame(0,0,l,r,0,gains,false);}
+  assert(modes.slots[0].pos==512&&modes.slots[1].pos==640&&modes.slots[2].pos==640);
+  assert(!modes.slots[0].warpTempo&&!modes.slots[1].warpTempo&&modes.slots[2].warpTempo);
+  modes.command(0,loop4::Rec,0,150,4,0,0);assert(modes.slots[0].dubbing);
+  sync[1]=false;warp[2]=false;modes.playback(150,sync,warp);
+  assert(modes.slots[0].dubbing); // Editing another loop must not close this overdub.
+ }
+ std::cout<<"PASS independent per-loop Sync/Warp, distinct playback rates, unrelated mode edit preserves overdub\n";
  std::cout<<"PASS REC>DUB>PLAY, REC>PLAY>DUB, immediate partial overdub, phase continuity, STOP/play, global clock freeze/resume, independent loop clock, stopped-move restart, single live-input writer, PHASE/free/MEASURE, SINGLE/MULTI, three stop timings; no audio allocations\n";
 }

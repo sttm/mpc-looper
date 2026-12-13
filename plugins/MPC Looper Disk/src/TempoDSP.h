@@ -10,6 +10,12 @@ struct AudioSource {
     using Sample=float(*)(const void*,int,unsigned);using Available=bool(*)(const void*,unsigned,unsigned);
     const float* l=nullptr;const float* r=nullptr;unsigned length=0;const void* identity=nullptr;
     const void* context=nullptr;Sample callback=nullptr;Available availability=nullptr;unsigned generation=0;bool reverse=false;
+    using StereoRead=void(*)(const void*,unsigned,float&,float&);
+    StereoRead stereo=nullptr;
+    void readStereo(unsigned at,float& left,float& right)const{
+        if(stereo){stereo(context,reverse?length-1-at:at,left,right);return;}
+        left=read(0,at);right=read(1,at);
+    }
     static double wrap(double p,unsigned length){double n=length;if(p>=0&&p<n)return p;if(p>=n&&p<2*n)return p-n;if(p<0&&p>=-n)return p+n;p=std::fmod(p,n);return p<0?p+n:p;}
     float read(int c,unsigned at)const{if(reverse)at=length-1-at;return callback?callback(context,c,at):(c?r:l)[at];}
     bool ready(unsigned first,unsigned count)const{
@@ -43,12 +49,13 @@ struct SincTable {
     static int band(double rate){return rate<=1?0:std::clamp(int(std::ceil(std::log(rate)/std::log(20.)*(Bands-1))),0,Bands-1);}
     static void read(const AudioSource& source,double pos,int band,float& l,float& r){
         pos=AudioSource::wrap(pos,source.length);int64_t integer=int64_t(pos);double fraction=pos-integer;
-        if(band==0&&fraction<1e-10){l=source.read(0,unsigned(integer));r=source.read(1,unsigned(integer));return;}
+        if(band==0&&fraction<1e-10){source.readStereo(unsigned(integer),l,r);return;}
         int phase=std::min(Phases-1,int(fraction*Phases));auto* kernel=table().kernels.data()+(band*Phases+phase)*Taps;
         l=r=0;for(int k=0;k<Taps;++k){int64_t p=integer+k-15;
             if(p<0)p+=source.length;else if(p>=source.length)p-=source.length;
             // Recorded loops have >=128 frames, greater than this FIR's support.
-            l+=source.read(0,unsigned(p))*kernel[k];r+=source.read(1,unsigned(p))*kernel[k];}
+            float left,right;source.readStereo(unsigned(p),left,right);
+            l+=left*kernel[k];r+=right*kernel[k];}
     }
 };
 // A linked-stereo phase-vocoder renderer. Signalsmith owns preallocated FFT/STFT

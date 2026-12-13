@@ -25,8 +25,10 @@
 
 namespace loopdisk {
 constexpr unsigned ChunkFrames=16384,ChunkBytes=ChunkFrames*8,HeaderBytes=4096;
-constexpr unsigned CachePages=12,OnsetFrames=2*ChunkFrames,WritePages=14;
-constexpr size_t TrackBytes=size_t(CachePages+6+WritePages)*ChunkBytes;
+constexpr unsigned CachePages=12,OnsetFrames=2*ChunkFrames,WritePages=14,VersionSlots=4;
+// Four versions keep Undo + previous published/audible + current + next write
+// distinct at a continuous-overdub boundary, without recycling a live source.
+constexpr size_t TrackBytes=size_t(CachePages+2*VersionSlots+WritePages)*ChunkBytes;
 struct Frame {float l,r;};
 inline void sanitize(Frame* frames,unsigned n){for(unsigned i=0;i<n;++i){frames[i].l=std::isfinite(frames[i].l)?std::clamp(frames[i].l,-4.f,4.f):0;frames[i].r=std::isfinite(frames[i].r)?std::clamp(frames[i].r,-4.f,4.f):0;}}
 static_assert(sizeof(off_t)>=8,"build with _FILE_OFFSET_BITS=64");
@@ -81,24 +83,26 @@ struct Stream {
  bool reusable()const noexcept{unsigned g=generation.load();return g==0||done.load()==g;}
  bool complete()const noexcept{unsigned g=generation.load();return g&&committed.load(std::memory_order_acquire)==g;}
  bool error()const noexcept{return generation.load()&&failed.load()==generation.load();}
- float sample(int channel,unsigned at) noexcept;
+ Frame frame(unsigned at) noexcept;
+ float sample(int channel,unsigned at) noexcept {auto f=frame(at);return channel?f.r:f.l;}
  bool available(unsigned first,unsigned count) noexcept;
  void requestCursor(unsigned at,bool reverse=false) noexcept{cursor.store(at);backward.store(reverse);active.store(true);}
 };
 struct Track {
  Store* store=nullptr;unsigned number=0;Frame* memory=nullptr;bool locked=false;
- std::array<Stream,3> streams;
+ std::array<Stream,VersionSlots> streams;
  std::array<Page,CachePages> pages;
  std::array<std::atomic<Page*>,CachePages> published{};
  std::array<Packet,WritePages> packets;
  std::atomic<unsigned> head{0},tail{0};unsigned filling=0,producerIndex=0,consumerIndex=0;
  std::array<Request,64> requests{};std::atomic<unsigned> requestHead{0},requestTail{0};
- explicit Track(Store* owner,unsigned n):store(owner),number(n){
-  void* allocation=nullptr;if(::posix_memalign(&allocation,4096,TrackBytes))throw std::bad_alloc();memory=static_cast<Frame*>(allocation);std::memset(memory,0,TrackBytes);
-  locked=::mlock(memory,TrackBytes)==0;
+ explicit Track(Store* owner,unsigned n,bool readOnly=false):store(owner),number(n){
+  size_t bytes=readOnly?(CachePages+2)*ChunkBytes:TrackBytes;
+  void* allocation=nullptr;if(::posix_memalign(&allocation,4096,bytes))throw std::bad_alloc();memory=static_cast<Frame*>(allocation);std::memset(memory,0,bytes);
+  locked=!readOnly&&::mlock(memory,bytes)==0;
   for(unsigned i=0;i<CachePages;++i)pages[i].data=memory+i*ChunkFrames;
-  for(unsigned i=0;i<3;++i){streams[i].store=owner;streams[i].track=this;streams[i].buffer=i;streams[i].onset=memory+(CachePages+2*i)*ChunkFrames;}
-  for(unsigned i=0;i<WritePages;++i)packets[i].data=memory+(CachePages+6+i)*ChunkFrames;
+  for(unsigned i=0;i<(readOnly?1u:VersionSlots);++i){streams[i].store=owner;streams[i].track=this;streams[i].buffer=i;streams[i].onset=memory+(CachePages+2*i)*ChunkFrames;}
+  for(unsigned i=0;!readOnly&&i<WritePages;++i)packets[i].data=memory+(CachePages+2*VersionSlots+i)*ChunkFrames;
  }
  ~Track(){for(auto& s:streams)if(s.fd>=0)::close(s.fd);if(locked)::munlock(memory,TrackBytes);std::free(memory);}
  bool flush() noexcept {unsigned h=head.load(std::memory_order_relaxed);if(h-tail.load(std::memory_order_acquire)>=WritePages)return false;head.store(h+1,std::memory_order_release);producerIndex=(producerIndex+1)%WritePages;filling=0;return true;}
@@ -116,12 +120,24 @@ struct Track {
   for(auto& cell:published){auto* p=cell.load(std::memory_order_seq_cst);if(p&&p->buffer==buffer&&p->generation==generation&&p->index==index)return p;}return nullptr;
  }
 };
+// Polled by a single worker. The audio thread only advances a block counter.
+class BlockActivity {
+ using Clock=std::chrono::steady_clock;
+ Clock::time_point lastChange_{};
+ unsigned previous_=0;
+public:
+ bool recent(unsigned sequence){
+  auto now=Clock::now();
+  if(sequence!=previous_){previous_=sequence;lastChange_=now;}
+  return sequence!=0 && now-lastChange_<std::chrono::milliseconds(500);
+ }
+};
 class Store {
  std::mutex pathMutex_;
  std::filesystem::path content_,directory_;std::string relativeDirectory_;
  std::vector<std::unique_ptr<Track>> tracks_;
  std::thread worker_;std::atomic<bool> running_{false};
- std::atomic<unsigned> epoch_{0};bool inBlock_=false;uint64_t tick_=0;
+ std::atomic<unsigned> epoch_{0};bool inBlock_=false,previousAudioThread_=false;uint64_t tick_=0;
  std::atomic<unsigned> readMisses_{0},writeErrors_{0},ioErrors_{0};
 #ifdef LOOPER_DISK_TEST_HOOKS
  std::atomic<bool> readPaused_{false};std::atomic<unsigned> readDelay_{0},writeDelay_{0};std::atomic<int> writeBudget_{-1};
@@ -196,12 +212,13 @@ class Store {
   free->buffer=s.buffer;free->generation=gen;free->index=index;free->count=count;free->age=++tick_;free->phase=Page::Ready;
   unsigned at=unsigned(free-t.pages.data());t.published[at].store(free,std::memory_order_seq_cst);return true;
  }
- bool serviceReads(Track& t){
+ bool serviceReads(Track& t,bool prefetch){
   unsigned tail=t.requestTail.load(std::memory_order_relaxed);if(tail!=t.requestHead.load(std::memory_order_acquire)){
    auto p=t.requests[tail%t.requests.size()];t.requestTail.store(tail+1,std::memory_order_release);auto& s=t.streams[p.buffer];if(s.generation.load()==p.generation)loadPage(t,s,p.generation,p.index);return true;
   }
   // Keep each immutable version's beginning available for Undo/All Play.
   for(auto& s:t.streams)if(s.complete()&&loadPage(t,s,s.generation.load(),0))return true;
+  if(!prefetch)return false;
   for(auto& s:t.streams)if(s.complete()&&s.active.load()){
    unsigned length=s.length.load();if(!length)continue;unsigned gen=s.generation.load(),cursor=s.cursor.load()%length;
    for(int ahead=-1;ahead<=6;++ahead){int64_t at=int64_t(cursor)+(s.backward.load()?-1:1)*int64_t(ahead)*ChunkFrames;at%=length;if(at<0)at+=length;
@@ -209,17 +226,20 @@ class Store {
    }
   }return false;
  }
- void run(){while(running_.load()){bool worked=false;for(auto& tp:tracks_){auto& t=*tp;reclaim(t);aborts(t);
+ void run(){BlockActivity activity;
+  while(running_.load()){
+   const bool prefetch=activity.recent(epoch_.load(std::memory_order_relaxed));
+   bool worked=false;for(auto& tp:tracks_){auto& t=*tp;reclaim(t);aborts(t);
    // Alternate I/O classes; an export never runs on this worker.
-   worked=consumeWrite(t)||worked;worked=serviceReads(t)||worked;
-  }if(!worked){bool active=false;for(auto& t:tracks_)for(auto& s:t->streams)active=active||s.active.load();std::this_thread::sleep_for(std::chrono::milliseconds(active?2:20));}}}
+   worked=consumeWrite(t)||worked;worked=serviceReads(t,prefetch)||worked;
+  }if(!worked){bool active=false;for(auto& t:tracks_)for(auto& s:t->streams)active=active||s.active.load();std::this_thread::sleep_for(std::chrono::milliseconds(active&&prefetch?2:20));}}}
 public:
  const unsigned rate_;const int count;
- Store(const std::filesystem::path& content,const std::string& session,unsigned rate,int loops):content_(content),rate_(rate),count(loops<=2?2:4){
+ Store(const std::filesystem::path& content,const std::string& session,unsigned rate,int loops,bool readOnly=false):content_(content),rate_(rate),count(readOnly?1:loops<=2?2:4){
   nonAudio();if(session.size()!=32||session.find_first_not_of("0123456789abcdef")!=std::string::npos)throw std::runtime_error("Invalid disk session ID");
   std::filesystem::create_directories(content_);content_=std::filesystem::weakly_canonical(content_);
   relativeDirectory_="Sessions/"+session+"/Audio/"+token();directory_=resolve(relativeDirectory_);
-  for(int n=0;n<count;++n)tracks_.push_back(std::make_unique<Track>(this,unsigned(n)));
+  for(int n=0;n<count;++n)tracks_.push_back(std::make_unique<Track>(this,unsigned(n),readOnly));
  }
  ~Store(){nonAudio();running_.store(false);if(worker_.joinable())worker_.join();
   for(auto& t:tracks_)for(auto& s:t->streams){std::error_code ec;if(!s.tempPath.empty())std::filesystem::remove(s.tempPath,ec);
@@ -228,8 +248,8 @@ public:
  }
  void start(){nonAudio();if(!worker_.joinable()){running_.store(true);worker_=std::thread([this]{try{run();}catch(...){ioErrors_.fetch_add(1);for(auto& t:tracks_)for(auto& s:t->streams)s.failed.store(s.generation.load());running_.store(false);}});}}
  Stream& stream(unsigned loop,unsigned buffer){return tracks_[loop]->streams[buffer];}
- void beginAudio() noexcept {epoch_.fetch_add(1,std::memory_order_seq_cst);inBlock_=true;audioThread=true;for(auto& t:tracks_)for(auto& s:t->streams){s.hotCount=s.missingCount=0;s.active.store(false);}}
- void endAudio() noexcept {audioThread=false;inBlock_=false;epoch_.fetch_add(1,std::memory_order_seq_cst);}
+ void beginAudio() noexcept {epoch_.fetch_add(1,std::memory_order_seq_cst);inBlock_=true;previousAudioThread_=audioThread;audioThread=true;for(auto& t:tracks_)for(auto& s:t->streams){s.hotCount=s.missingCount=0;s.active.store(false);}}
+ void endAudio() noexcept {audioThread=previousAudioThread_;inBlock_=false;epoch_.fetch_add(1,std::memory_order_seq_cst);}
  bool inAudio()const noexcept{return inBlock_;}
  struct FrameGuard {Store* store=nullptr;explicit FrameGuard(Store* s):store(s&&!s->inAudio()?s:nullptr){if(store)store->beginAudio();}~FrameGuard(){if(store)store->endAudio();}};
  size_t cacheBytes()const noexcept{return size_t(count)*TrackBytes;}
@@ -268,6 +288,13 @@ public:
   if(!writeAll(s.fd,h.data(),h.size(),0)||::fdatasync(s.fd)||::rename(s.tempPath.c_str(),s.absolutePath.c_str()))throw std::runtime_error("Cannot commit migrated source");
   s.tempPath.clear();s.written=frames;s.fileBpm=bpm;s.length.store(frames);s.onsetStart.store(0);s.onsetCount.store(frames);s.generation.store(1);s.done.store(1);s.committed.store(1);
  }
+ // Called before starting a transient, read-only store. Open descriptors
+ // keep the cache playable without retaining a file after exit or a crash.
+ void unlinkTransient(unsigned loop,unsigned buffer){
+  nonAudio();auto& s=stream(loop,buffer);
+  if(::unlink(s.absolutePath.c_str())!=0)throw std::runtime_error("Cannot unlink temporary Warp cache");
+  s.owned=false;
+ }
 #ifdef LOOPER_DISK_TEST_HOOKS
  void pauseReads(bool paused){readPaused_.store(paused);}
  void delays(unsigned readMs,unsigned writeMs){readDelay_.store(readMs);writeDelay_.store(writeMs);}void failWritesAfter(int count){writeBudget_.store(count);}
@@ -297,18 +324,18 @@ inline bool Stream::write(unsigned at,float l,float r) noexcept {
 inline bool Stream::seal(unsigned frames,float bpm) noexcept {length.store(frames);if(!track->end(*this,frames,bpm)){store->writeFailure();abort();return false;}return true;}
 inline void Stream::abort() noexcept {unsigned h=track->head.load();auto& p=track->packets[track->producerIndex];if(track->filling&&p.buffer==buffer&&p.generation==generation.load())track->filling=0;
  abortFence.store(h);abortGeneration.store(generation.load());failed.store(generation.load());}
-inline float Stream::sample(int channel,unsigned at) noexcept {
+inline Frame Stream::frame(unsigned at) noexcept {
  // These scalar fields are written by this audio owner (or initialized before
  // engine publication). Page publication/retirement retains sequential ordering.
- unsigned len=length.load(std::memory_order_relaxed);if(!len)return 0;if(at>=len)at%=len;unsigned start=onsetStart.load(std::memory_order_relaxed);unsigned rel=at>=start?at-start:at+len-start;
+ unsigned len=length.load(std::memory_order_relaxed);if(!len)return {};if(at>=len)at%=len;unsigned start=onsetStart.load(std::memory_order_relaxed);unsigned rel=at>=start?at-start:at+len-start;
  unsigned total=onsetCount.load(std::memory_order_relaxed);
- if(rel<std::min(total,ChunkFrames)){const auto& f=onset[rel];return channel?f.r:f.l;}
- if(total>=len&&rel>=total-std::min(total,ChunkFrames)){const auto& f=onset[ChunkFrames+rel%ChunkFrames];return channel?f.r:f.l;}
+ if(rel<std::min(total,ChunkFrames)){const auto& f=onset[rel];return f;}
+ if(total>=len&&rel>=total-std::min(total,ChunkFrames)){const auto& f=onset[ChunkFrames+rel%ChunkFrames];return f;}
  unsigned gen=generation.load(std::memory_order_relaxed),index=at/ChunkFrames;
- for(unsigned i=0;i<hotCount;++i){auto* p=hot[i];if(p->generation==gen&&p->index==index&&at%ChunkFrames<p->count){const auto& f=p->data[at%ChunkFrames];return channel?f.r:f.l;}}
- if(auto* p=track->find(buffer,gen,index)){if(hotCount<hot.size())hot[hotCount++]=p;const auto& f=p->data[at%ChunkFrames];return channel?f.r:f.l;}
+ for(unsigned i=0;i<hotCount;++i){auto* p=hot[i];if(p->generation==gen&&p->index==index&&at%ChunkFrames<p->count){const auto& f=p->data[at%ChunkFrames];return f;}}
+ if(auto* p=track->find(buffer,gen,index)){if(hotCount<hot.size())hot[hotCount++]=p;const auto& f=p->data[at%ChunkFrames];return f;}
  bool asked=false;for(unsigned i=0;i<missingCount;++i)if(missing[i]==index)asked=true;
- if(!asked){if(missingCount<missing.size())missing[missingCount++]=index;track->ask(buffer,gen,index);store->miss();}return 0;
+ if(!asked){if(missingCount<missing.size())missing[missingCount++]=index;track->ask(buffer,gen,index);store->miss();}return {};
 }
 inline bool Stream::available(unsigned first,unsigned count) noexcept {
  unsigned len=length.load(std::memory_order_relaxed);if(!len)return false;first%=len;count=std::min(count,len);requestCursor(first);unsigned gen=generation.load(std::memory_order_relaxed);bool ready=true;

@@ -345,8 +345,12 @@ public:
     // ----- things you implement --------------------------------------------
     // Called before processing starts and whenever sample rate / block size changes.
     virtual void prepare(double sampleRate, int maxBlockSize) { (void)sampleRate; (void)maxBlockSize; }
+    // Override when a cold callback must hand preparation to a non-audio worker.
+    virtual void prepareFromAudio(double sr, int frames) { prepare(sr, frames); }
     // Clear delay lines, voices, envelopes. Called on resume and after a state load.
     virtual void reset() {}
+    // Host lifecycle notice. May arrive concurrently with a final audio block.
+    virtual void processingStopped() {}
     // The audio callback. Real-time: no allocation, locks, I/O, or logging.
     virtual void process(ProcessContext& ctx) = 0;
     // Optional: react immediately when a parameter changes (called from any thread; keep it trivial).
@@ -418,7 +422,7 @@ public:
         reset();
         numMidiIn_ = 0;
     }
-    void internalSuspend() {}
+    void internalSuspend() { processingStopped(); }
 
     void internalAddMidi(const VstEvents* events)
     {
@@ -445,7 +449,7 @@ public:
         ScopedDenormalsOff denormalsOff;
         // Hosts normally prepare (sample rate, block size, resume) before processing, so this
         // lazy prepare only runs if a host changes the sample rate without suspending first.
-        if (!prepared_) { prepare(sampleRate_, blockSize_ > 0 ? blockSize_ : numFrames); prepared_ = true; }
+        if (!prepared_) { prepareFromAudio(sampleRate_, blockSize_ > 0 ? blockSize_ : numFrames); prepared_ = true; }
         if (stateLoadPending_.exchange(false, std::memory_order_acq_rel)) reset();
         if (numFrames > blockSize_) blockSize_ = numFrames;
 
@@ -707,7 +711,8 @@ inline VstIntPtr dispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntP
         case effSetSampleRate: p->internalSetSampleRate((double)opt); return 0;
         case effSetBlockSize: p->internalSetBlockSize((int)value); return 0;
         case effMainsChanged: if (value != 0) p->internalResume(); else p->internalSuspend(); return 0;
-        case effStartProcess: case effStopProcess: return 0;
+        case effStartProcess: return 0;
+        case effStopProcess: p->internalSuspend(); return 0;
         case effSetProcessPrecision: return value == kVstProcessPrecision32 ? 1 : 0;
 
         case effEditGetRect: case effEditOpen: case effEditClose: case effEditIdle: return 0;

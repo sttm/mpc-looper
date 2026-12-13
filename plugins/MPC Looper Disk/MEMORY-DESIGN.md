@@ -1,10 +1,10 @@
-# Experimental disk backend — 0.4.1
+# Disk backend — 0.7.3
 
 Production playback uses DiskAudio.h; AudioMemory.h remains only for legacy
-reference tests. Per active loop, one 4 MiB aligned allocation holds 12 read
-pages (1.5 MiB), first/last pages for three immutable source versions (0.75 MiB),
+reference tests. Per active loop, one 4.25 MiB aligned allocation holds 12 read
+pages (1.5 MiB), first/last pages for four immutable source versions (1 MiB),
 and 14 SPSC write pages (1.75 MiB). Pages are 128 KiB / 16384 stereo frames.
-Production always prepares four loops: 16 MiB of audio pools. The two-loop
+Production always prepares four loops: 17 MiB of audio pools. The two-loop
 backend remains available only to reference tests. No full-loop heap arrays
 are allocated during project serialization, disk playback or WAV export.
 

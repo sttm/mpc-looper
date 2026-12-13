@@ -49,10 +49,10 @@ int main(){
   for(unsigned i=0;i<source.size();++i)source[i]=float(int(i%1024)-512)/2048;
   e->import(0,source.data(),source.data(),unsigned(source.size()),120);e->diskStore()->start();assert(e->playFx(0,3));e->all(true);
   for(unsigned i=0;i<600000;i+=128){run(*e,128);std::this_thread::sleep_for(std::chrono::microseconds(500));}
-  assert(e->diskStore()->readMisses()==0&&e->memoryBytes()==16u*1024*1024);
+  assert(e->diskStore()->readMisses()==0&&e->memoryBytes()==17u*1024*1024);
   auto pin=e->pin(0);auto file=root/"reverse.wav";loop4::wavDisk(file,*pin.buffer,sr,120,false,true);auto data=loop4::read(file);
   assert(std::fabs(pcm(data,0)-source.back())<2e-7f&&std::fabs(pcm(data,unsigned(source.size()-1))-source.front())<2e-7f);
   loop4::wavDisk(root/"half.wav",*pin.buffer,sr,60,false);data=loop4::read(root/"half.wav");assert(loop4::u32(data.data()+40)==source.size()*2*6);
  }
- std::cout<<"PASS reverse disk eviction/prefetch, fixed 16MiB, exact reversed WAV endpoints and Half duration\n";
+ std::cout<<"PASS reverse disk eviction/prefetch, fixed 17MiB, exact reversed WAV endpoints and Half duration\n";
 }

@@ -1,6 +1,7 @@
 MPC Plugin Builder SDK: inMusic Software, MIT.
 Pinned vendored SDK commit: febd2ca5bd9eb16c4a412837196e145566bc981b.
 https://github.com/inmusic-software/mpc-plugin-builder-sdk
+The local wrapper adds a virtual cold-callback preparation hook used by the looper.
 The SDK implements the VST2 ABI and MPC native JSON UI. SDK-LICENSE.txt is included.
 
 Research reference: Slow Ops Looper, Copyright 2026 Slow Ops, MIT.
@@ -14,6 +15,8 @@ https://github.com/Signalsmith-Audio/signalsmith-stretch
 Pinned commit: 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da.
 Modification: peak scratch-vector capacity is reserved to bands instead of
 bands/2 at configuration, preventing growth for pathological spectra in audio.
+The seek path reuses its configured scratch space and clears the pre-roll prefix.
+Reset defers window snapshots until the first spectral step.
 SIGNALSMITH-STRETCH-LICENSE.txt is included.
 
 Signalsmith Linear 0.6.6, MIT, Signalsmith Audio Ltd.

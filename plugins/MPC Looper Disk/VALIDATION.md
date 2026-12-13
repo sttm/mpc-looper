@@ -72,3 +72,23 @@ six-state parameter; no new parameters or DSP logic. Offline UI checks cover
 image-only states and non-overlapping transport touch bounds. Native UI draws
 shared cached sprites; no animation timer is added. Hardware touch/feedback
 still needs verification.
+
+## 0.7.3 regression scope
+
+The previous three-version disk engine reproduced BUSY in the new continuous
+four-bar overdub regression. The fix adds a fourth version window (17 MiB
+for four loops). The regression runs eight consecutive passes, returns to
+playback and checks that Undo restores the original capture. Previous 16 MiB
+measurements above refer to earlier versions, not the current pool.
+
+REC ACTION defaults to REC > PLAY; existing parameter IDs, choice order and
+saved values remain unchanged. Hardware testing of this build is pending.
+
+## 0.7.4 regression scope
+
+Independent Sync/Warp playback rates, mode-edit isolation during another loop's
+overdub, per-loop OFF/BEAT/BAR capture deadlines, parameter round trips and
+pre-0.7.4 state migration are covered. UI checks validate local drawer handles,
+front/settings visibility, FX transitions and export placement. The plugin has
+114 parameters; the original 102 IDs/order and the 17 MiB cache budget remain.
+Native MPC drawer interaction remains a hardware check.

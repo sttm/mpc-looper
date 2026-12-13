@@ -79,11 +79,13 @@ for f in range(127):
  y=f*44;x=8+round(f/126*238);d.line((8,y+22,246,y+22),fill=BORDER,width=5);d.line((8,y+22,x,y+22),fill=GREEN,width=5);d.ellipse((x-6,y+16,x+6,y+28),fill=WHITE)
 slider.save(S/'level.png')
 # Static pedal state images: no real-time arcs, glow effects or drawing code.
+REC_X, REC_Y = 121, 382
+STOP_X, STOP_Y = 20, REC_Y + 150 - 90
 pedal=Image.new('RGB',(150,150*13),CARD)
 # State-to-cell mapping: green, red, amber, unlit. No colour computation on MPC.
 state_cells=[3,1,1,0,3,2,2,1,1,3,1,1,0]
 for n,cell in enumerate(state_cells):
- base=card_material.crop((73,290,223,440));mask=Image.new('L',(300,300));ImageDraw.Draw(mask).ellipse((4,4,296,296),fill=255)
+ base=card_material.crop((REC_X,REC_Y-85,REC_X+150,REC_Y-85+150));mask=Image.new('L',(300,300));ImageDraw.Draw(mask).ellipse((4,4,296,296),fill=255)
  base.paste(pad_tiles[cell].resize((150,150),Image.Resampling.LANCZOS),(0,0),mask.resize((150,150),Image.Resampling.LANCZOS));pedal.paste(base,(0,n*150))
 pedal.save(S/'pedal.png')
 for on in (False,True):
@@ -94,7 +96,7 @@ for on in (False,True):
  im=im.resize((150,150),Image.Resampling.LANCZOS);file='pedal_'+('on' if on else 'off')+'.png';im.save(S/file);assets[file]=im
 for n in range(4):
  for on in (False,True):
-  im=card_material.crop((103,198,193,288)).resize((180,180),Image.Resampling.LANCZOS)
+  im=card_material.crop((STOP_X,STOP_Y-85,STOP_X+90,STOP_Y-85+90)).resize((180,180),Image.Resampling.LANCZOS)
   mask=Image.new('L',(148,148));ImageDraw.Draw(mask).ellipse((0,0,147,147),fill=255)
   im.paste(pad_tiles[3].resize((148,148),Image.Resampling.LANCZOS),(16,16),mask);q=ImageDraw.Draw(im)
   if on:q.ellipse((32,32,148,148),outline=WHITE,width=4)
@@ -123,7 +125,7 @@ definitions.append(('looper fader',ui.component_definition(ui.control_actions('l
 # Three direct playback controls reuse the canonical six-state FX parameter.
 # No proxy parameters or audio-thread command logic: native radio buttons write
 # a complete target mode, with only the current mode's controls visible.
-FX_POS={'direction':(8,375),'half':(8,475),'double':(227,475)}
+FX_POS={'direction':(20,232),'half':(118,232),'double':(216,232)}
 def fx_art(kind,mode,locked=False):
  reverse=mode>=3;speed=mode%3
  active=reverse if kind=='direction' else speed==(1 if kind=='half' else 2)
@@ -148,10 +150,30 @@ def fx_target(kind,mode):
  if kind=='direction':return (1-reverse)*3+speed
  target=1 if kind=='half' else 2
  return reverse*3+(0 if speed==target else target)
+def condition(control, value):
+ for key,data in control:
+  if key=='bounds':
+   for k,v in data:
+    if k=='additionalInvalidatingHandles':v.append(value);return control
+   data.append(('additionalInvalidatingHandles',[value]))
+   for j,(k,v) in enumerate(data):
+    if k=='version':data[j]=(k,2)
+    if k=='showWhenDataModelInvalid':data[j]=(k,'Hide')
+ return control
+
+DRAWER_PARAM = 114
+
+drawer_bg=card_material.crop((8,113,287,295));dd=ImageDraw.Draw(drawer_bg)
+dd.rectangle((0,0,278,181),outline=BORDER,width=1)
+dd.line((3,2,275,2),fill='#080a0d',width=4)
+dd.line((3,6,275,6),fill=MUTED,width=1)
+text(dd,(12,10),'SPEED / DIRECTION',15,MUTED)
+text(dd,(12,149),'GRID',17,MUTED)
+drawer_bg.save(S/'drawer.png')
 main,d=panel('')
 children=[image('main.png','0 0 1280 628')]
 text(d,(470,27),'BPM',15,MUTED);children.append(label('tempo',9,'390 11 85 37',25))
-for n,title in enumerate(('OFF','BEAT','BAR')):children.append(btn('quant'+str(n),title,f'{570+n*85} 13 75 37',2,n,3))
+
 children.append(label('disk state',64,'840 14 160 31',19))
 children.append(btn('save','COLLECT SESSION','1015 11 245 43',7))
 for n in range(4):
@@ -159,21 +181,25 @@ for n in range(4):
  x=20+n*315;material_card(main,d,x,85)
  # Data chooses the internal slot; Bank names a parameter in that slot's
  # hardware row. Native Mouse Down -> Q-Link selects its host bank.
- selection=btn('select'+str(n),'LOOP '+str(n+1),'0 0 255 36',None,n,4)
+ selection=btn('select'+str(n),'LOOP '+str(n+1),'0 0 200 36',None,n,4)
  actions=[ui.action('Mouse Down','Q-Link','Bank','')]
  definitions.append(('loop selector '+str(n),ui.component_definition(actions,[selection],'00000000')))
- selector=entry('loop selector '+str(n),'loop selector '+str(n),O(('version',1),('handleName','Data')),f'{x+20} 97 255 36',51)
+ selector=entry('loop selector '+str(n),'loop selector '+str(n),O(('version',1),('handleName','Data')),f'{x+20} 97 200 36',51)
  for key,value in selector:
   if key=='handle remapping':
    for k,v in value:
     if k=='map':v.append(O(('key','Bank'),('value',f'Parameter {90+n}')))
  children.append(selector)
+ drawer_param=DRAWER_PARAM+n
+ closed=f'IndexedEnabling/0/2/Parameter {drawer_param}'
+ opened=f'IndexedEnabling/1/2/Parameter {drawer_param}'
+ children.append(btn(f'drawer{n}','...',f'{x+235} 97 40 36',drawer_param,total=1))
  children.append(image('states.png',f'{x+20} 140 145 36',idx(n,8),13))
  children.append(label('length '+str(n),idx(n,7),f'{x+175} 144 100 30',19))
  children.append(image('progress.png',f'{x+20} 176 255 12',idx(n,9),256))
+ front_start=len(children)
  children.append(btn('clear'+str(n),'CLEAR',f'{x+20} 200 125 38',idx(n,4),danger=True))
  children.append(btn('undo'+str(n),'UNDO',f'{x+20} 244 125 38',idx(n,3)))
- children.append(entry('stop'+str(n),'Button',ui.button_data(f'stop{n}_on.png',f'stop{n}_off.png',1,2),f'{x+103} 283 90 90',idx(n,2)))
  children.append(entry('level '+str(n),'looper fader',O(('version',1),('handleName','Data')),f'{x+200} 200 60 150',90+n,focus='Yes'))
  gain=label('gain '+str(n),idx(n,6),f'{x+200} 350 85 25',20)
  for key,value in gain:
@@ -185,20 +211,38 @@ for n in range(4):
        for j,(c,e) in enumerate(b):
         if c=='justification':b[j]=(c,'right verticallyCentred')
  children.append(gain)
+ for control in children[front_start:]:condition(control,closed)
+ drawer_start=len(children)
+ children.append(image('drawer.png',f'{x+8} 198 279 182'))
  for mode in range(6):
   for kind,(dx,dy) in FX_POS.items():
    bounds=f'{x+dx} {dy} 60 60'
-   art=fx_art(kind,mode);dim=fx_art(kind,mode,True)
+   art=fx_art(kind,mode)
    current=f'IndexedEnabling/{mode}/6/Parameter {94+n}'
    children.append(entry(f'fx {n} {mode} {kind}','Button',ui.button_data(art,art,fx_target(kind,mode),6),bounds,94+n,conds=[current,f'IndexedEnabling/0/2/Parameter {98+n}']))
-   children.append(entry(f'fx locked {n} {mode} {kind}','Image',O(('version',2),('imageType','Regular'),('colour','00000000'),('image',dim)),bounds,conds=[current,f'IndexedEnabling/1/2/Parameter {98+n}']))
- children.append(image('pedal.png',f'{x+73} 375 150 150',idx(n,8),13))
- children.append(entry('rec'+str(n),'Button',ui.button_data('pedal_on.png','pedal_off.png',1,2),f'{x+73} 375 150 150',idx(n,0)))
+ # Locked speed artwork is identical across modes. Only the arrow direction varies.
+ for kind,mode in [('direction',0),('direction',3),('half',0),('double',0)]:
+  dx,dy=FX_POS[kind]
+  dim=fx_art(kind,mode,True)
+  conditions=[f'IndexedEnabling/1/2/Parameter {98+n}']
+  if kind=='direction':
+   conditions.append(f'RangedEnabling/{mode}/{mode+2}/6/Parameter {94+n}')
+  children.append(entry(f'fx locked {n} {mode} {kind}','Image',O(('version',2),('imageType','Regular'),('colour','00000000'),('image',dim)),f'{x+dx} {dy} 60 60',conds=conditions))
+ children.append(label('playback mode '+str(n),94+n,f'{x+170} 204 110 26',20))
+ children.append(btn('slot_sync'+str(n),'SYNC TEMPO',f'{x+20} 296 122 40',102+n,total=1))
+ children.append(btn('slot_warp'+str(n),'WARP',f'{x+153} 296 122 40',106+n,total=1))
+ for q,title in enumerate(('OFF','BEAT','BAR')):children.append(btn(f'slot_quant{n}_{q}',title,f'{x+68+q*71} 340 66 38',110+n,q,3))
+ for control in children[drawer_start:]:condition(control,opened)
+ children.append(entry('stop'+str(n),'Button',ui.button_data(f'stop{n}_on.png',f'stop{n}_off.png',1,2),f'{x+STOP_X} {STOP_Y} 90 90',idx(n,2)))
+ children.append(image('pedal.png',f'{x+REC_X} {REC_Y} 150 150',idx(n,8),13))
+ children.append(entry('rec'+str(n),'Button',ui.button_data('pedal_on.png','pedal_off.png',1,2),f'{x+REC_X} {REC_Y} 150 150',idx(n,0)))
 children.append(btn('allplay','ALL PLAY','20 551 235 50',4,accent=True))
 children.append(btn('allstop','ALL STOP','270 551 235 50',5))
-children.append(btn('sync','SYNC BPM','535 551 145 50',56,total=1))
-children.append(btn('warp','WARP','690 551 145 50',57,total=1))
-children.append(btn('exportall','EXPORT ALL WAV','865 551 395 50',6))
+children.append(label('quantize loop',51,'535 556 140 40',23))
+text(d,(690,569),'QUANTIZE',20,MUTED)
+for n in range(4):
+ for q,title in enumerate(('OFF','BEAT','BAR')):
+  children.append(condition(btn(f'main_quant{n}_{q}',title,f'{865+q*135} 551 125 50',110+n,q,3),f'IndexedEnabling/{n}/4/Parameter 51'))
 main.save(S/'main.png');mainchildren=children
 settings,d=panel('SETUP / MAXIMUM 32 BARS PER LOOP')
 children=[image('setup.png','0 0 1280 628')]
@@ -286,29 +330,35 @@ params=json.loads((ROOT/'build/params.json').read_text())['params']
 replacements=[O(('key',f'Parameter {p["index"]}'),('value',p['choices'])) for p in params if p.get('choices')]
 tui=O(('pageData',O(('version',1),('componentDefinitions',O(('version',2),('importFiles',[]),('localComponentDefinitions',[O(('key',k),('value',v)) for k,v in definitions]))),('replacementStrings',replacements),('info',O(('version',1),('type','CompleteDescription'))),('tabs',tabs))))
 (S/'TUI.json').write_text(ui.dump_json(tui)+'\n')
+bank_map={q:p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,idx(n,7)),(3+n*4,60+n),(4+n*4,118+n))}
 maps=[]
 for tab in range(6):
- values={q:p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,idx(n,7)),(3+n*4,60+n),(4+n*4,-1))} if tab<2 else {}
+ values=bank_map if tab<2 else {}
  if tab==3:values={1:51,2:53}
  q=O(*[(f'Q-Link {i}',values.get(i,-1)) for i in range(1,17)])
  maps.append(O(('Tab',tab+1),('SubTab',1),('Bank Direction','Row'),('Q-Links',q)))
-ql=O(('version',4),('info',O(('version',1),('type','CompleteDescription'))),('Screen Mode Q-Links',O(('version',4),('map',maps))),('Program Mode Q-Links',O(*[(f'Q-Link {i}',{q:p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,idx(n,7)),(3+n*4,60+n),(4+n*4,-1))}.get(i,-1)) for i in range(1,17)])))
+ql=O(('version',4),('info',O(('version',1),('type','CompleteDescription'))),('Screen Mode Q-Links',O(('version',4),('map',maps))),('Program Mode Q-Links',O(*[(f'Q-Link {i}',bank_map.get(i,-1)) for i in range(1,17)])))
 (S/'Q-Links.json').write_text(ui.dump_json(ql)+'\n')
 # Offline visual preview; states are illustrative, not hardware measurements.
 preview=main.copy()
 for n in range(4):
  x=20+n*315;frame=(3,5,4,0)[n];preview.paste(state.crop((0,frame*36,145,(frame+1)*36)),(x+20,140))
  pd=ImageDraw.Draw(preview);text(pd,(x+175,147),'4 bars',19);text(pd,(x+285,362),'0.0 dB',20,WHITE,'rm')
- for fname,px,py in [(f'select{n}_{"on" if n==1 else "off"}.png',x+20,97),(f'clear{n}_off.png',x+20,200),(f'undo{n}_off.png',x+20,244),(f'stop{n}_off.png',x+103,283)]:preview.paste(assets[fname],(px,py))
+ for fname,px,py in [(f'select{n}_{"on" if n==1 else "off"}.png',x+20,97),(f'drawer{n}_off.png',x+235,97),(f'clear{n}_off.png',x+20,200),(f'undo{n}_off.png',x+20,244),(f'stop{n}_off.png',x+STOP_X,STOP_Y)]:preview.paste(assets[fname],(px,py))
  preview.paste(fader.crop((0,(FADER_FRAMES-1)*150,60,FADER_FRAMES*150)),(x+200,200))
- preview.paste(pedal.crop((0,frame*150,150,(frame+1)*150)),(x+73,375));preview.paste(assets['pedal_off.png'],(x+73,375),assets['pedal_off.png'])
- for kind,(dx,dy) in FX_POS.items():
-  tile=assets[fx_art(kind,(0,0,4,2)[n],n==1)];preview.paste(tile,(x+dx,dy),tile)
+ preview.paste(pedal.crop((0,frame*150,150,(frame+1)*150)),(x+REC_X,REC_Y));preview.paste(assets['pedal_off.png'],(x+REC_X,REC_Y),assets['pedal_off.png'])
  p=(192,104,0,0)[n];preview.paste(progress.crop((0,p*12,255,(p+1)*12)),(x+20,176))
-for fname,x,y in [('allplay_off.png',20,551),('allstop_off.png',270,551),('sync_off.png',535,551),('warp_off.png',690,551),('exportall_off.png',865,551),('save_off.png',1015,11)]:preview.paste(assets[fname],(x,y))
-for n in range(3):preview.paste(assets[f'quant{n}_{"on" if n==2 else "off"}.png'],(570+n*85,13))
+for fname,x,y in [('allplay_off.png',20,551),('allstop_off.png',270,551),('save_off.png',1015,11)]:preview.paste(assets[fname],(x,y))
+for q in range(3):preview.paste(assets[f'main_quant1_{q}_{"on" if q==2 else "off"}.png'],(865+q*135,551))
+drawer_preview=preview.copy();x=20;drawer_preview.paste(drawer_bg,(x+8,198))
+drawer_preview.paste(assets['drawer0_on.png'],(255,97));drawer_preview.paste(assets['select0_on.png'],(40,97));drawer_preview.paste(assets['select1_off.png'],(355,97))
+for kind,(dx,dy) in FX_POS.items():drawer_preview.paste(assets[fx_art(kind,0)],(x+dx,dy),assets[fx_art(kind,0)])
+for name,dx,dy in [('slot_sync0_off.png',20,296),('slot_warp0_off.png',153,296)]:drawer_preview.paste(assets[name],(x+dx,dy))
+for q in range(3):drawer_preview.paste(assets[f'slot_quant0_{q}_{"on" if q==2 else "off"}.png'],(x+68+q*71,340))
+pd=ImageDraw.Draw(drawer_preview);text(pd,(x+170,207),'Normal',20);text(pd,(535,566),'Loop 1',23);text(pd,(390,16),'120.0',25);text(pd,(850,19),'READY',19)
+drawer_preview.save(ROOT/'build/UI-preview-drawer.png')
 preview4=preview.copy()
-for im in (preview,preview4):pd=ImageDraw.Draw(im);text(pd,(390,16),'120.0',25);text(pd,(850,19),'READY',19)
+for im in (preview,preview4):pd=ImageDraw.Draw(im);text(pd,(390,16),'120.0',25);text(pd,(850,19),'READY',19);text(pd,(535,566),'Loop 2',23)
 (ROOT/'build').mkdir(exist_ok=True);preview.save(ROOT/'build/UI-preview.png');preview4.save(ROOT/'build/UI-preview-4.png')
 print('Generated physical-material four-loop UI:',S)
 
