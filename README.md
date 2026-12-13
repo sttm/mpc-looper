@@ -22,6 +22,8 @@ Version 0.7.12 has offline validation. Physical sleep/wake testing is pending.
 
 The standby test exercises a bus insert on global STOP with an empty slot and a recorded loop. It covers explicit VST suspension, a gap in audio callbacks, and continued audio callbacks. Run `make standby-test` in the build container. Display sleep and wake on a physical MPC still require hardware testing.
 
+[Latency and recording alignment](docs/LATENCY.md) · [1.0 acceptance plan](docs/ROADMAP-1.0.md)
+
 ## Install
 
 Extract `mpc-looper-0.7.12-mpc.zip` at SD/USB root, keeping the complete folder:
