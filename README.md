@@ -443,3 +443,16 @@ and its descriptor is released off the audio thread. The renderer also uses
 fixed scratch space. During replacement, old and new caches can coexist
 briefly. Failed or oversized renders fall back to live Warp. The normal
 recording disk cache is 17 MiB, excluding graphics, DSP and host memory.
+
+
+## Support STTM
+
+MPC Looper is free. If you’d like to support development, donations are optional.
+
+**USDT on the TON network only**
+
+```text
+UQDoXeLaj-UTL0USt6Laz9QLWiAckRKIZLKt1jK75qUJYX8O
+```
+
+Minimum deposit: 0.01 USDT. Do not send funds on another network.
