@@ -1,6 +1,13 @@
 [
   {
     "id": "mpc-looper",
+    "version": "0.7.12",
+    "device": "MPC Key 61 (Gen1)",
+    "firmware": "3.10.1",
+    "date": "2026-12-22"
+  },
+  {
+    "id": "mpc-looper",
     "version": "0.6.1",
     "device": "MPC Key 61",
     "firmware": "3.10.1",
