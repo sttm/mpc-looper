@@ -9,7 +9,7 @@ int main(){
     assert(root.filename()=="test-profile"||root.filename()=="sanitize-profile");
     std::filesystem::remove_all(root/"Content");
     AEffect effect{};MPCLooper plugin;plugin.effect_=&effect;plugin.host_=&host;
-    assert(plugin.numParams()==122&&plugin.getInt(ResumeMode)==0);
+    assert(plugin.numParams()==132&&!plugin.getBool(QFollow)&&plugin.getInt(ResumeMode)==0);
     for(int n=0;n<4;++n){assert(plugin.getInt(ix(n,LENGTH))==3);assert(plugin.getInt(RecAction+n)==0);assert(plugin.getBool(LoopSyncFirst+n));assert(plugin.getInt(PlayModeFirst+n)==0&&plugin.getInt(StopModeFirst+n)==0);}
     std::array<float,128> l{},r{};float* channels[]={l.data(),r.data()};
     mpc::ProcessContext ctx{};ctx.inputs=channels;ctx.outputs=channels;ctx.numInputs=2;ctx.numOutputs=2;ctx.numFrames=128;ctx.sampleRate=8000;
@@ -36,6 +36,19 @@ int main(){
     };
     assert(plugin.getBool(SyncTempo));
     for(int n=0;n<4;++n)assert(plugin.getBool(SlotSyncFirst+n)&&!plugin.getBool(SlotWarpFirst+n));
+    for(int n=0;n<4;++n){
+        assert(plugin.getInt(TempoModeFirst+n)==1);
+        for(int mode:{0,1,2,0}){
+            plugin.setNormalised(TempoModeFirst+n,mode*.5f);
+            assert(plugin.getBool(SlotSyncFirst+n)==(mode!=0));
+            assert(plugin.getBool(SlotWarpFirst+n)==(mode==2));
+            assert(plugin.getInt(TempoModeFirst+(n+1)%4)==1);
+            assert(!plugin.getBool(StartRecordFirst+n));
+        }
+        plugin.set(SlotWarpFirst+n,1);assert(plugin.getInt(TempoModeFirst+n)==2);
+        plugin.set(SlotWarpFirst+n,0);assert(plugin.getInt(TempoModeFirst+n)==1);
+    }
+    std::cout<<"PASS Q4 modes, loop isolation and reverse sync from drawer\n";
     // Legacy writes fan out; appended values then restore independent choices.
     plugin.set(SyncTempo,1);plugin.set(Warp,1);plugin.set(Quantize,1);
     for(int n=0;n<4;++n){assert(plugin.getBool(SlotSyncFirst+n)&&plugin.getBool(SlotWarpFirst+n));assert(plugin.getInt(SlotQuantFirst+n)==1);}
@@ -47,6 +60,7 @@ int main(){
     assert(plugin.internalLoadState(independent.data(),independent.size()));plugin.reset();
     assert(plugin.getBool(SlotWarpFirst)&&!plugin.getBool(SlotSyncFirst+1));
     assert(plugin.getInt(SlotQuantFirst+2)==0&&plugin.getInt(SlotQuantFirst)==1);
+    assert(plugin.getInt(TempoModeFirst)==2&&plugin.getInt(TempoModeFirst+1)==0);
     // Restore pre-0.7.4 parameter-only state into an already edited instance.
     auto legacy=independent;size_t cursor=12;
     for(int n=0;n<102;++n){unsigned len=legacy[cursor++];cursor+=len+8;}
@@ -105,7 +119,7 @@ int main(){
     plugin.loadExtraState(oldTwo.data(),oldTwo.size());plugin.reset();waitState(0,loop4::Playing);
     std::vector<uint8_t> upgraded;plugin.saveExtraState(upgraded);assert(loop4::u32(upgraded.data()+44)==4);
     // Proxy controls are automatable host parameters, independent of direct MIDI delivery.
-    // Each native Q-Link bank: level, length, Rec Action, Start Rec.
+    // Each native Q-Link bank: level, length, Rec Action, Tempo Mode.
     for(int n=0;n<4;++n){plugin.set(ix(n,LEVEL),-float(n));assert(plugin.getInt(SelectedLoop)==n);
         plugin.set(ix(n,LENGTH),0);assert(plugin.getInt(SelectedLoop)==n);}
     plugin.set(ix(0,LEVEL),0);
@@ -372,6 +386,31 @@ int main(){
             pads.set(StartRecordFirst+n,1);blocks(1);
             assert(pads.getInt(ix(n,STATUS))==loop4::Stopped);
         }
+        pads.set(Quantize,0);
+        pads.set(SelectedLoop,0);
+        pads.set(UiLevelFirst+2,.75f);
+        pads.set(UndoSelected,1);
+        pads.set(UndoSelected,0);
+        pads.set(SelectedLoop,1);
+        blocks(3);
+        assert(pads.getInt(ix(2,STATUS))==loop4::Playing);
+        assert(pads.getInt(ix(1,STATUS))==loop4::Stopped);
+        pads.set(SelectedLoop,2);
+        pads.set(StopSelected,1);
+        pads.set(SelectedLoop,1);
+        blocks(3);
+        assert(!pads.getBool(StopSelected)&&pads.getInt(ix(2,STATUS))==loop4::Stopped);
+        pads.set(ClearSelected,1);
+        pads.set(ClearSelected,0);
+        pads.set(SelectedLoop,3);
+        blocks(3);
+        assert(pads.getInt(ix(1,STATUS))==loop4::Empty);
+        assert(pads.getInt(ix(3,STATUS))==loop4::Stopped);
+        pads.set(ClearSelected,1);
+        pads.reset();
+        blocks(3);
+        assert(!pads.getBool(ClearSelected)&&pads.getInt(ix(3,STATUS))==loop4::Stopped);
+        std::cout<<"PASS selected Undo, Stop and Clear with quick pulses, selection changes and reset\n";
         auto savedPads=parameterOnly(pads.internalSaveState());
         pads.set(RecAction,1);
         assert(pads.internalLoadState(savedPads.data(),savedPads.size()));

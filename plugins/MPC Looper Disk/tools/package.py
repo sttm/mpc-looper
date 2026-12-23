@@ -6,7 +6,7 @@ sys.path.insert(0,str(SDK/'tools'));from build import write_version_xml
 meta=json.loads((ROOT/'plugin.json').read_text());out=ROOT/'build/sttm - VST - MPC Looper';out.mkdir(parents=True,exist_ok=True)
 # Native bank assignments must match the four-column controls.
 ql=json.loads((ROOT/'skins/Q-Links.json').read_text())
-expected={f'Q-Link {q}':p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,18+n*10),(3+n*4,60+n),(4+n*4,118+n))}
+expected={f'Q-Link {q}':p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,18+n*10),(3+n*4,60+n),(4+n*4,128+n))}
 assert ql['Program Mode Q-Links']==expected
 for entry in ql['Screen Mode Q-Links']['map'][:2]:assert entry['Q-Links']==expected
 # Fail packaging when native menu/choice labels are absent or stale.

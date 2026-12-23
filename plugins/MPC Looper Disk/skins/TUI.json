@@ -1320,6 +1320,66 @@
                     "Off",
                     "On"
                 ]
+            },
+            {
+                "key": "Parameter 122",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 123",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 124",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 125",
+                "value": [
+                    "Off",
+                    "On"
+                ]
+            },
+            {
+                "key": "Parameter 128",
+                "value": [
+                    "OFF",
+                    "SYNC",
+                    "SYNC + WARP"
+                ]
+            },
+            {
+                "key": "Parameter 129",
+                "value": [
+                    "OFF",
+                    "SYNC",
+                    "SYNC + WARP"
+                ]
+            },
+            {
+                "key": "Parameter 130",
+                "value": [
+                    "OFF",
+                    "SYNC",
+                    "SYNC + WARP"
+                ]
+            },
+            {
+                "key": "Parameter 131",
+                "value": [
+                    "OFF",
+                    "SYNC",
+                    "SYNC + WARP"
+                ]
             }
         ],
         "info": {
@@ -1417,6 +1477,51 @@
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
                                 "bounds": "390 11 85 37"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "follow status",
+                                "type": "Label",
+                                "data": {
+                                    "version": 1,
+                                    "textStyle": {
+                                        "version": 1,
+                                        "font": {
+                                            "version": 1,
+                                            "name": "Titillium Web",
+                                            "style": "Regular",
+                                            "height": 17.0
+                                        },
+                                        "colour": "ff99aabb",
+                                        "justification": "left verticallyCentred",
+                                        "case": "Original"
+                                    },
+                                    "type": "Value",
+                                    "handleName": "Data"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 126"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 2,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Hide",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "610 12 180 38",
+                                "additionalInvalidatingHandles": [
+                                    "IndexedEnabling/1/2/Parameter 125"
+                                ]
                             }
                         },
                         {
@@ -9561,6 +9666,119 @@
                                 "boundsType": "Absolute",
                                 "bounds": "220 550 460 40"
                             }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "followoff",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "followoff_on.png",
+                                    "offImage": "followoff_off.png",
+                                    "buttonId": 0,
+                                    "numButtonsInGroup": 2,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 125"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "800 497 190 48"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "followon",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "followon_on.png",
+                                    "offImage": "followon_off.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 2,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 125"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "1000 497 190 48"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "follow mode",
+                                "type": "Label",
+                                "data": {
+                                    "version": 1,
+                                    "textStyle": {
+                                        "version": 1,
+                                        "font": {
+                                            "version": 1,
+                                            "name": "Titillium Web",
+                                            "style": "Regular",
+                                            "height": 18.0
+                                        },
+                                        "colour": "ff99aabb",
+                                        "justification": "left verticallyCentred",
+                                        "case": "Original"
+                                    },
+                                    "type": "Value",
+                                    "handleName": "Data"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 126"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 2,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Hide",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "800 548 300 40",
+                                "additionalInvalidatingHandles": [
+                                    "IndexedEnabling/1/2/Parameter 125"
+                                ]
+                            }
                         }
                     ]
                 },
@@ -10399,6 +10617,108 @@
                             "version": 2,
                             "componentData": {
                                 "version": 1,
+                                "name": "stop_selected",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "stop_selected_on.png",
+                                    "offImage": "stop_selected_off.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 2,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 124"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "30 348 375 68"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "undo_selected",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "undo_selected_on.png",
+                                    "offImage": "undo_selected_off.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 2,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 122"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "450 348 375 68"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "clear_selected",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "clear_selected_on.png",
+                                    "offImage": "clear_selected_off.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 2,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 123"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "870 348 375 68"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
                                 "name": "selected level 0",
                                 "type": "looper level",
                                 "data": {
@@ -10421,7 +10741,7 @@
                                 "showWhenDataModelInvalid": "Hide",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "30 411 255 44",
+                                "bounds": "30 496 255 44",
                                 "additionalInvalidatingHandles": [
                                     "IndexedEnabling/0/4/Parameter 51"
                                 ]
@@ -10453,7 +10773,7 @@
                                 "showWhenDataModelInvalid": "Hide",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "30 411 255 44",
+                                "bounds": "30 496 255 44",
                                 "additionalInvalidatingHandles": [
                                     "IndexedEnabling/1/4/Parameter 51"
                                 ]
@@ -10485,7 +10805,7 @@
                                 "showWhenDataModelInvalid": "Hide",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "30 411 255 44",
+                                "bounds": "30 496 255 44",
                                 "additionalInvalidatingHandles": [
                                     "IndexedEnabling/2/4/Parameter 51"
                                 ]
@@ -10517,7 +10837,7 @@
                                 "showWhenDataModelInvalid": "Hide",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "30 411 255 44",
+                                "bounds": "30 496 255 44",
                                 "additionalInvalidatingHandles": [
                                     "IndexedEnabling/3/4/Parameter 51"
                                 ]
@@ -10562,13 +10882,13 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "330 411 200 44"
+                                "bounds": "330 496 200 44"
                             }
                         }
                     ]
                 },
                 "qlinkBoundsData": [
-                    "20 80 1240 410"
+                    "20 80 1240 475"
                 ]
             },
             {

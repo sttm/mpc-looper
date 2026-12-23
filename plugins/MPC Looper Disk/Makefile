@@ -2,7 +2,7 @@
 SDK := ../../vendor/mpc-plugin-builder-sdk
 FLAGS := -D_FILE_OFFSET_BITS=64 -std=c++17 -O2 -Wall -Wextra -Werror -pthread -isystem "$(SDK)/framework" -Isrc -isystem vendor/signalsmith-stretch -isystem vendor/signalsmith-linear/include
 SOURCES := src/MPCLooper.cpp
-HEADERS := src/HostTimeline.h src/DiskAudio.h src/DiskFiles.h src/AudioMemory.h src/TempoDSP.h vendor/signalsmith-stretch/signalsmith-stretch.h src/LoopEngine.h src/LoopFiles.h $(SDK)/framework/mpc_plugin.h
+HEADERS := src/QActive.h src/QLed.h src/HostTimeline.h src/DiskAudio.h src/DiskFiles.h src/AudioMemory.h src/TempoDSP.h vendor/signalsmith-stretch/signalsmith-stretch.h src/LoopEngine.h src/LoopFiles.h $(SDK)/framework/mpc_plugin.h
 SHARED := -shared -fPIC -fvisibility=hidden -fvisibility-inlines-hidden
 OUT := build/sttm - VST - MPC Looper
 .PHONY: all native arm32 arm64 test skin package sanitize disk-sanitize fx-sanitize control-sanitize
@@ -52,6 +52,8 @@ build/fx_accuracy_test: tests/fx_accuracy_test.cpp $(HEADERS)
 	mkdir -p build
 	$(CXX) $(FLAGS) $< -o $@
 test: native build/fx_accuracy_test build/disk_store_test build/disk_engine_test build/host_sim build/core_test build/integration_test build/tempo_test build/pedal_test build/memory_test
+	$(CXX) $(FLAGS) tests/led.cpp -o build/led_test
+	./build/led_test
 	./build/core_test
 	./build/fx_accuracy_test
 	./build/disk_store_test

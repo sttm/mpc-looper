@@ -174,6 +174,7 @@ main,d=panel('')
 children=[image('main.png','0 0 1280 628')]
 text(d,(470,27),'BPM',15,MUTED);children.append(label('tempo',9,'390 11 85 37',25))
 
+children.append(condition(label('follow status',126,'610 12 180 38',17,'ff99aabb'),'IndexedEnabling/1/2/Parameter 125'))
 children.append(label('disk state',64,'840 14 160 31',19))
 children.append(btn('save','COLLECT SESSION','1015 11 245 43',7))
 for n in range(4):
@@ -261,6 +262,10 @@ text(d,(30,508),'FADER MAX',20)
 children.append(btn('fadermax0','0 dB','380 497 180 48',89,0,2))
 children.append(btn('fadermax6','+6 dB','580 497 180 48',89,1,2))
 text(d,(30,561),'Tempo mode:',19,MUTED);children.append(label('tempo processing',59,'220 550 460 40',25))
+text(d,(800,442),'Q-LINK FOLLOW',19)
+children.append(btn('followoff','OFF','800 497 190 48',125,0,2))
+children.append(btn('followon','ON','1000 497 190 48',125,1,2))
+children.append(condition(label('follow mode',126,'800 548 300 40',18,'ff99aabb'),'IndexedEnabling/1/2/Parameter 125'))
 settings.save(S/'setup.png');setupchildren=children
 files,d=panel('FILES / DISK SESSION / KEEP CONTENT WITH PROJECT')
 children=[image('files.png','0 0 1280 628')]
@@ -285,12 +290,13 @@ text(d,(30,92),'SELECT LOOP',22)
 for n in range(4):children.append(btn('control_select'+str(n),'LOOP '+str(n+1),f'{30+n*315} 138 275 58',51,n,4))
 children.append(btn('record_selected','RECORD SELECTED','30 250 580 72',52,accent=True))
 children.append(btn('next_loop','NEXT LOOP','665 250 580 72',54))
-text(d,(30,365),'SELECTED LEVEL',22)
-for n in range(4):children.append(entry('selected level '+str(n),'looper level',O(('version',1),('handleName','Data')),'30 411 255 44',90+n,conds=[f'IndexedEnabling/{n}/4/Parameter 51'],focus='Yes'))
-children.append(label('selected gain',53,'330 411 200 44',28))
-text(d,(30,493),'MIDI Learn: button -> Record Selected; fader -> Selected Level.',22,MUTED)
-text(d,(30,535),'External selection button -> Next Loop. Turning a loop level also selects that loop.',19,MUTED)
-text(d,(30,578),'Turn a bank level/length to select its loop. Bank-button-only selection is not confirmed.',18,MUTED)
+children.append(btn('stop_selected','STOP SELECTED','30 348 375 68',124))
+children.append(btn('undo_selected','UNDO SELECTED','450 348 375 68',122))
+children.append(btn('clear_selected','CLEAR SELECTED','870 348 375 68',123))
+text(d,(30,450),'SELECTED LEVEL',22)
+for n in range(4):children.append(entry('selected level '+str(n),'looper level',O(('version',1),('handleName','Data')),'30 496 255 44',90+n,conds=[f'IndexedEnabling/{n}/4/Parameter 51'],focus='Yes'))
+children.append(label('selected gain',53,'330 496 200 44',28))
+text(d,(30,578),'MIDI Learn: use momentary buttons for actions and a fader for Selected Level.',19,MUTED)
 control.save(S/'control.png');controlchildren=children
 group_panel,d=panel('GROUP / SHARED QUANTIZED START AND STOP')
 children=[image('group.png','0 0 1280 628')]
@@ -322,7 +328,7 @@ playback.save(S/'playback.png');playbackchildren=children
 pages=[('LOOPS',mainchildren),('SETUP',setupchildren),('FILES',filechildren),('CONTROL',controlchildren),('GROUP',groupchildren),('PLAYBACK',playbackchildren)]
 tabs=[]
 for n,(name,items) in enumerate(pages):
- bounds=[f'{20+b*315} 85 295 450' for b in range(4)] if n==0 else [f'20 {122+b*73} 1240 65' for b in range(4)] if n==1 else ['20 80 1240 410'] if n==3 else []
+ bounds=[f'{20+b*315} 85 295 450' for b in range(4)] if n==0 else [f'20 {122+b*73} 1240 65' for b in range(4)] if n==1 else ['20 80 1240 475'] if n==3 else []
  tabs.append(O(('version',1),('tabName',name),('fnKeyIndex',n),('fnKeySubIndex',0),('componentDefinition',ui.component_definition([],items,'ff0a0d12')),('qlinkBoundsData',bounds)))
 # VST2 parameter display strings alone do not populate native MPC menus.
 # Supply every discrete parameter's labels to the skin data model explicitly.
@@ -330,7 +336,7 @@ params=json.loads((ROOT/'build/params.json').read_text())['params']
 replacements=[O(('key',f'Parameter {p["index"]}'),('value',p['choices'])) for p in params if p.get('choices')]
 tui=O(('pageData',O(('version',1),('componentDefinitions',O(('version',2),('importFiles',[]),('localComponentDefinitions',[O(('key',k),('value',v)) for k,v in definitions]))),('replacementStrings',replacements),('info',O(('version',1),('type','CompleteDescription'))),('tabs',tabs))))
 (S/'TUI.json').write_text(ui.dump_json(tui)+'\n')
-bank_map={q:p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,idx(n,7)),(3+n*4,60+n),(4+n*4,118+n))}
+bank_map={q:p for n in range(4) for q,p in ((1+n*4,90+n),(2+n*4,idx(n,7)),(3+n*4,60+n),(4+n*4,128+n))}
 maps=[]
 for tab in range(6):
  values=bank_map if tab<2 else {}

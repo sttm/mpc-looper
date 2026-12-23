@@ -1,4 +1,4 @@
-# MPC Looper 0.7.12
+# MPC Looper 0.7.16
 
 A four-loop stereo looper for live performance and production on MPC Standalone.
 Record on the MPC beat/bar grid, build layers with overdub, and take each loop
@@ -13,18 +13,19 @@ into your arrangement as a separate WAV.
 - **Bounded audio caches:** 17 MiB for four loops; audio sources stream from
   the plugin drive. Warp, UI and other allocations add memory.
 
-MPC OS **3.10.1+** with External Plugin Support. Gen1 ARMv7 and Gen2 AArch64
-builds are provided. **Version 0.6.1 tested on MPC Key 61 / MPC OS 3.10.1:**
-recording, overdub and project save/reload, confirmed by the author on
-2026-11-27. Gen2 and 2 GB MPC One hardware validation remain pending.
+Requires MPC OS 3.10.1+ and External Plugin Support.
 
-Version 0.7.12 has offline validation. Physical sleep/wake testing is pending.
+MPC Looper 0.7.16 adds **Undo Selected, Clear Selected and Stop Selected** to CONTROL. Map one set of momentary pads or MIDI buttons to the selected loop. Start Rec remains available for each loop.
 
-The standby test exercises a bus insert on global STOP with an empty slot and a recorded loop. It covers explicit VST suspension, a gap in audio callbacks, and continued audio callbacks. Run `make standby-test` in the build container. Display sleep and wake on a physical MPC still require hardware testing.
+**Q4** now selects OFF, SYNC (default) or SYNC + WARP independently for each bank. Status indicators use an Info: prefix in MIDI lists.
+
+**Q-Link Follow** is optional and off by default. On Key 61, enable it in SETUP to follow bank changes on the visible LOOPS or SETUP page. It uses the onboard USB monitor and display responses. Ambiguous responses leave selection unchanged. With Follow enabled, diagnostic files in Content/QActive-*.log record up to 256 decisions per instance.
+
+**Tested on MPC Key 61 (Gen1), MPC OS 3.11.** Includes ARMv7 and AArch64 builds. For manual installation use mpc-looper-0.7.16-mpc.zip. Keep your existing Content folder when updating.
 
 ## Install
 
-Extract `mpc-looper-0.7.12-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.7.16-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -198,6 +199,16 @@ latency, or monitoring delay. No automatic hardware round-trip calibration
 or manual recording-offset control is currently implemented. Loop transient
 alignment and external-input loopback measurements are 1.0 acceptance work.
 
+## Key 61: Q-Link Follow (optional)
+
+Turn Q-Link Follow ON in SETUP in each instance.
+On the Key 61, a shared background worker reads bank button and indicator
+messages from the onboard USB monitor. No USB packets are saved. Each
+bank change triggers a label refresh; only one unambiguous LOOPS/SETUP
+display response should select a loop. The host may not distinguish
+visible and hidden parameters.
+Content/QActive-*.log contains up to 256 selection decisions per instance.
+
 ## Q-Link and host MIDI Learn
 
 LOOPS/SETUP and Program mode supply four native Q-Link banks, one per loop:
@@ -205,13 +216,20 @@ LOOPS/SETUP and Program mode supply four native Q-Link banks, one per loop:
 - Q1: output level.
 - Q2: next recording length.
 - Q3: Rec Action, REC > DUB or REC > PLAY.
-- Q4: Start Rec for the loop in that bank. It arms an empty loop on its grid. Repeated inputs leave the take running. The round REC/PLAY pedal still steps through the performance states.
+- Q4: Tempo Mode for this loop: OFF, SYNC (default), SYNC + WARP.
+  Editing Sync Tempo and Warp on screen also updates Q4.
+
+Q-Link Follow defaults to OFF. Parameters prefixed Info: are indicators,
+not controls. Some MIDI Learn lists show them even though automation is
+disabled. Audio Cache reports memory in MiB, not a configurable pool size.
+Start Rec remains available for external MIDI and pads.
 
 In Project → Pad Grid, use Momentary and assign the plug-in parameter L1 Start Rec, L2 Start Rec, L3 Start Rec or L4 Start Rec to each pad. Pad release leaves recording armed or running.
 
 Moving level/length or touching the heading also selects the universal target.
 
-CONTROL exposes Selected Loop, Record Selected, Selected Level and Next Loop.
+CONTROL exposes Selected Loop, Record Selected, Selected Level, Next Loop, Undo Selected, Clear Selected and Stop Selected.
+Map momentary buttons to the selected actions in MPC MIDI Learn or Pad Grid. Each press targets the loop selected at that instant. Undo Selected toggles undo/redo, Stop Selected follows that loop's stop timing, and Clear Selected clears only that loop.
 Use MPC's MIDI Learn to map a momentary CC button (127 press / 0 release) and a
 fader to these parameters. The effect itself receives no direct MIDI. Absolute
 faders may jump on selection changes; no custom pickup mode is provided.
@@ -280,26 +298,9 @@ plugins/MPC Looper Disk/dist/. All required source, SDK, fonts and textures are
 vendored. The build does not publish releases automatically.
 
 Core/tempo/pedal/memory/integration tests and the real VST ABI simulator run
-before packaging. Hardware CPU, touch/Q-Link behavior, long sessions, transport
-flags, audio routing and browser import still require MPC testing. See
-VALIDATION.md. First-party code is MIT; dependency/font notices are in
+before packaging. See VALIDATION.md. First-party code is MIT; dependency/font notices are in
 THIRD_PARTY.md. Physical texture originals and prompts are under
 assets/physical-v1/; only sized UI sprites are installed.
-
-## Q-Link selection trial (0.6.2)
-
-On LOOPS, each loop header now wraps its native selector button with a
-Mouse Down -> Q-Link action targeting that loop's level parameter. Its Data
-handle remains Selected Loop; its Bank handle selects the existing host row.
-This is the documented touch-to-bank route and needs device confirmation.
-Turning a bank's level or length already updates the internal selected loop.
-
-The standalone hardware bank-select press is not a documented callback in this
-SDK; changing banks without turning a knob is NOT claimed to select the loop.
-Orange bank bounds are deliberately retained until this reverse direction is
-confirmed. Do not infer active-loop selection from unrelated host parameter polls.
-STOP touch bounds are now 90 x 90, with no overlap with Undo or REC/PLAY; its
-white icon keeps the old size. Transport and stop timing are unchanged.
 
 ## Fader maximum (0.6.2)
 
@@ -317,7 +318,7 @@ On a fresh instance, older projects without a saved ceiling use the 0 dB maximum
 
 Published releases: https://github.com/sttm/mpc-looper/releases
 
-Version 0.7.12 is supplied as `mpc-looper-0.7.12-mpc.zip`, containing
+Version 0.7.16 is supplied as `mpc-looper-0.7.16-mpc.zip`, containing
 both ARM architectures inside the VST2 Plugins layout. Preserve the full Content folder during updates.
 
 ## 0.6.2 performance changes
@@ -411,7 +412,6 @@ controls remain available for saved automation; writing one applies its setting
 to all loops. Old projects inherit their previous global modes; new projects
 restore the individual settings after the legacy parameters.
 
-Offline testing does not validate native MPC touch handling of the new drawers.
 
 ## 0.7.5 layout adjustment
 

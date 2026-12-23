@@ -3,6 +3,7 @@
 #include "mpc_plugin.h"
 #include "DiskFiles.h"
 #include "HostTimeline.h"
+#include "QActive.h"
 #include <thread>
 #include <mutex>
 #include <chrono>
@@ -24,6 +25,8 @@ constexpr int LoopSyncFirst=RestartLoops+1,PlayModeFirst=LoopSyncFirst+4,ResumeM
 constexpr int FaderMax=StopModeFirst+4,UiLevelFirst=FaderMax+1,FxFirst=UiLevelFirst+4,FxLockFirst=FxFirst+4;
 constexpr int SlotSyncFirst=FxLockFirst+4,SlotWarpFirst=SlotSyncFirst+4,SlotQuantFirst=SlotWarpFirst+4;
 constexpr int StartRecordFirst=SlotQuantFirst+8; // Four quantize and four drawer parameters precede Q4.
+enum { UndoSelected=StartRecordFirst+4, ClearSelected, StopSelected, QFollow, ScreenLabel, ScreenControl, TempoModeFirst };
+constexpr int ParameterCount=TempoModeFirst+4;
 constexpr unsigned StartRecordBit=1u<<6; // Per-slot action mailbox, separate from REC/PLAY.
 std::string newId(){static std::atomic<unsigned> sequence{0};char id[33];
     auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
@@ -35,10 +38,11 @@ class MPCLooper final : public mpc::Plugin {
     std::atomic<unsigned> audioBlocks_{0}; // Zero after an explicit host stop.
     std::atomic<bool> tempoEditEnded_{false};
     std::array<std::atomic<unsigned>,4> actions_{};
+    QActive screen_;
     std::atomic<int> pendingFaderSelection_{-1};
     static inline thread_local bool syncing_=false;
     std::atomic<unsigned> groupActions_{0};
-    std::array<std::atomic<unsigned>,4> notify_{};
+    std::array<std::atomic<unsigned>,(ParameterCount+31)/32> notify_{};
     std::atomic_flag swapping_=ATOMIC_FLAG_INIT;
     std::mutex prepareMutex_,messageMutex_;
     std::string message_="Ready / export to Content/Exports";
@@ -52,8 +56,17 @@ class MPCLooper final : public mpc::Plugin {
         explicit Reader(MPCLooper& owner):p(owner){p.readers_.fetch_add(1);engine=p.active_.load();}
         ~Reader(){p.readers_.fetch_sub(1);}
     };
-    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=712;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
+    static mpc::PluginInfo identity(){mpc::PluginInfo i;i.name="MPC Looper";i.vendor="sttm";i.version=716;i.uniqueId=MPC_FOURCC('S','n','Y','q');i.isInstrument=false;i.numInputs=2;i.numOutputs=2;return i;}
     float faderCeiling()const{return getInt(FaderMax)?6.f:0.f;}
+    // Called with syncing_ set. Keep the hardware choice in step with
+    // individual toggle edits and projects saved before the mode existed.
+    void syncModeUi(int n){
+        const int mode=!getBool(SlotSyncFirst+n)?0:getBool(SlotWarpFirst+n)?2:1;
+        if(getInt(TempoModeFirst+n)!=mode){
+            set(TempoModeFirst+n,float(mode));
+            mark(TempoModeFirst+n);
+        }
+    }
     void syncFaderUi(int n){
         bool previous=syncing_;syncing_=true;
         float value=(std::clamp(get(ix(n,LEVEL)),-60.f,faderCeiling())+60)/(60+faderCeiling());
@@ -187,8 +200,19 @@ class MPCLooper final : public mpc::Plugin {
         }
     }
     void work(){std::vector<float> previous(size_t(numParams()),-1);
+        const std::string logPath=root_+"/Content/QActive-"+instanceId_+".log";
         unsigned lastNotifiedBlock=0;
         while(running_.load()){
+            if(getBool(QFollow)){
+                const int request=screen_.tick(logPath);
+                if(request<0){
+                    set(QFollow,0);mark(QFollow);
+                    screen_.leave();
+                }else if(request>0){
+                    set(ScreenLabel,1-get(ScreenLabel));
+                    set(ScreenControl,1-get(ScreenControl));
+                }
+            }else screen_.leave();
             if(unsigned requested=asyncRate_.exchange(0)){
                 std::lock_guard<std::mutex> lock(prepareMutex_);
                 if(rate_.load()==requested){
@@ -234,15 +258,15 @@ public:
         addParam(mpc::choiceParam("quantize","Quantize",{"Off","Beat","Bar"},2));
         auto legacyMetro=mpc::boolParam("metronome","Legacy (off)",false);legacyMetro.automatable=false;addParam(legacyMetro);
         for(const auto& p:std::array<std::pair<const char*,const char*>,5>{{{"all_play","All Play"},{"all_stop","All Stop"},{"export_all","Export All"},{"save_session","Save Session"},{"restore_session","Load Backup"}}})addParam(mpc::boolParam(p.first,p.second,false));
-        auto tempo=mpc::floatParam("tempo","Host BPM",20,400,120,"BPM",1);tempo.automatable=false;addParam(tempo);
-        auto status=mpc::floatParam("file_status","File Status",0,1,0);status.automatable=false;addParam(status);
+        auto tempo=mpc::floatParam("tempo","Info: Host BPM",20,400,120,"BPM",1);tempo.automatable=false;addParam(tempo);
+        auto status=mpc::floatParam("file_status","Info: File Status",0,1,0);status.automatable=false;addParam(status);
         for(int n=0;n<4;++n){std::string prefix="loop"+std::to_string(n+1)+"_",label="L"+std::to_string(n+1)+" ";
             const char* ids[]={"rec","dub","stop","undo","clear","export"};const char* names[]={"Rec/Play","Overdub","Stop","Undo/Redo","Clear","Export WAV"};
             for(int k=0;k<6;++k)addParam(mpc::boolParam((prefix+ids[k]).c_str(),(label+names[k]).c_str(),false));
             addParam(mpc::floatParam((prefix+"level").c_str(),(label+"Level").c_str(),-60,6,0,"dB",1));
             addParam(mpc::choiceParam((prefix+"bars").c_str(),(label+"Length").c_str(),{"Free","1 bar","2 bars","4 bars","8 bars","16 bars","32 bars"},3));
-            auto s=mpc::choiceParam((prefix+"status").c_str(),(label+"State").c_str(),{"EMPTY","ARMED","REC","PLAY","STOP","DUB","FINISH","BUSY","TOO LONG","PAUSED","RAM LIMIT","DISK ERROR","SET NORMAL"},0);s.automatable=false;addParam(s);
-            auto p=mpc::floatParam((prefix+"progress").c_str(),(label+"Position").c_str(),0,1,0);p.automatable=false;addParam(p);
+            auto s=mpc::choiceParam((prefix+"status").c_str(),("Info: "+label+"State").c_str(),{"EMPTY","ARMED","REC","PLAY","STOP","DUB","FINISH","BUSY","TOO LONG","PAUSED","RAM LIMIT","DISK ERROR","SET NORMAL"},0);s.automatable=false;addParam(s);
+            auto p=mpc::floatParam((prefix+"progress").c_str(),("Info: "+label+"Position").c_str(),0,1,0);p.automatable=false;addParam(p);
         }
         addParam(mpc::choiceParam("selected_loop","Selected Loop",{"Loop 1","Loop 2","Loop 3","Loop 4"},0));
         addParam(mpc::boolParam("record_selected","Record Selected",false));
@@ -253,10 +277,10 @@ public:
         addParam(mpc::boolParam("sync_tempo","Sync Tempo",true));
         addParam(mpc::boolParam("warp","Warp",false));
         addParam(mpc::choiceParam("export_mode","WAV Tempo",{"Original","Current Playback"},1));
-        auto warpState=mpc::choiceParam("warp_state","Tempo State",{"OFF","VARISPEED","PRIMING","WARP","FROZEN"},1);warpState.automatable=false;addParam(warpState);
+        auto warpState=mpc::choiceParam("warp_state","Info: Tempo State",{"OFF","VARISPEED","PRIMING","WARP","FROZEN"},1);warpState.automatable=false;addParam(warpState);
         for(int n=0;n<4;++n)addParam(mpc::choiceParam(("loop"+std::to_string(n+1)+"_rec_action").c_str(),("L"+std::to_string(n+1)+" Rec Action").c_str(),{"REC > DUB","REC > PLAY"},0));
-        auto diskState=mpc::choiceParam("disk_state","Disk",{"READY","WRITING","BUFFERING","ERROR"},0);diskState.automatable=false;addParam(diskState);
-        for(auto p:{mpc::floatParam("disk_read_misses","Read Misses",0,1000000000,0),mpc::floatParam("disk_errors","Disk Errors",0,1000000000,0),mpc::boolParam("disk_locked","Cache Locked",false),mpc::floatParam("disk_cache_mib","Audio Cache",0,32,0,"MiB",0)}){p.automatable=false;addParam(p);}
+        auto diskState=mpc::choiceParam("disk_state","Info: Disk",{"READY","WRITING","BUFFERING","ERROR"},0);diskState.automatable=false;addParam(diskState);
+        for(auto p:{mpc::floatParam("disk_read_misses","Info: Read Misses",0,1000000000,0),mpc::floatParam("disk_errors","Info: Disk Errors",0,1000000000,0),mpc::boolParam("disk_locked","Info: Cache Locked",false),mpc::floatParam("disk_cache_mib","Info: Audio Cache",0,32,0,"MiB",0)}){p.automatable=false;addParam(p);}
         for(int n=0;n<4;++n)addParam(mpc::boolParam(("group_loop"+std::to_string(n+1)).c_str(),("Group Loop "+std::to_string(n+1)).c_str(),n<2));
         addParam(mpc::boolParam("group_play","Group Play",false));
         addParam(mpc::boolParam("group_stop","Group Stop",false));
@@ -279,6 +303,22 @@ public:
             addParam(drawer);
         }
         for(int n=0;n<4;++n)addParam(mpc::boolParam(("loop"+std::to_string(n+1)+"_start_rec").c_str(),("L"+std::to_string(n+1)+" Start Rec").c_str(),false));
+        addParam(mpc::boolParam("undo_selected","Undo Selected",false));
+        addParam(mpc::boolParam("clear_selected","Clear Selected",false));
+        addParam(mpc::boolParam("stop_selected","Stop Selected",false));
+        auto follow=mpc::boolParam("q_follow","Q-Link Follow",false);
+        follow.automatable=false;
+        addParam(follow);
+        auto probe=mpc::floatParam("screen_label","Info: Screen Label",0,1,0);
+        probe.automatable=false;addParam(probe);
+        auto control=mpc::floatParam("screen_control","Info: Screen Control",0,1,0);
+        control.automatable=false;addParam(control);
+        // Append instead of reusing the four Start Rec IDs (existing Pad Grid maps).
+        for(int n=0;n<4;++n){
+            auto number=std::to_string(n+1);
+            addParam(mpc::choiceParam(("loop"+number+"_tempo_mode").c_str(),
+                ("L"+number+" Tempo Mode").c_str(),{"OFF","SYNC","SYNC + WARP"},1));
+        }
         root_=mpc::detail::computePluginFolder();
         {std::lock_guard<std::mutex> lock(ownerMutex);sessionOwners[instanceId_]=this;}
         try{worker_=std::thread([this]{work();});}
@@ -320,7 +360,7 @@ public:
         rate_.store(rate);
         asyncRate_.store(rate);
     }
-    void processingStopped() override {audioBlocks_.store(0,std::memory_order_release);}
+    void processingStopped() override {screen_.selected.store(-1);audioBlocks_.store(0,std::memory_order_release);}
     void reset() override {pendingFaderSelection_.store(-1);for(int n=0;n<4;++n)syncFaderUi(n);tempoEditEnded_.store(false);statusHold_=int(rate_.load()/5);for(auto& a:actions_)a.store(0);jobs_.store(0);groupActions_.store(0);
         auto release=[&](int i){if(getNormalised(i)!=0){set(i,0);mark(i);}};
         for(int i=GroupPlay;i<=RestartLoops;++i)release(i);
@@ -328,10 +368,24 @@ public:
         for(int i=AllPlay;i<=RestoreSession;++i)release(i);
         for(int n=0;n<4;++n)release(StartRecordFirst+n);
         release(RecordSelected);release(NextLoop);
+        for(int index=UndoSelected;index<=StopSelected;++index)release(index);
     }
     void parameterChanged(int index,float value) override {
         // Keep the old parameter index for project compatibility; even a saved On is inert.
-        if(index==Metronome)return;
+        if(index==QFollow){
+            screen_.selected.store(-1);
+
+            return;
+        }
+        if(index==ScreenLabel||index==ScreenControl||index==Metronome)return;
+        if(index>=UndoSelected&&index<=StopSelected){
+            if(value>=.5f){
+                constexpr unsigned commands[]={loop4::Undo,loop4::Clear,loop4::Stop};
+                flushFaderSelection();
+                actions_[getInt(SelectedLoop)].fetch_or(commands[index-UndoSelected]);
+            }
+            return;
+        }
         if(index>=StartRecordFirst&&index<StartRecordFirst+4){
             if(value>=.5f)actions_[index-StartRecordFirst].fetch_or(StartRecordBit);
             return;
@@ -352,14 +406,24 @@ public:
                 if(index==SyncTempo&&value<.5f){set(Warp,0);mark(Warp);}
                 for(int n=0;n<4;++n){
                     if(index==Quantize){set(SlotQuantFirst+n,value);mark(SlotQuantFirst+n);}
-                    else {set(SlotSyncFirst+n,get(SyncTempo));set(SlotWarpFirst+n,get(Warp));mark(SlotSyncFirst+n);mark(SlotWarpFirst+n);}
+                    else {set(SlotSyncFirst+n,get(SyncTempo));set(SlotWarpFirst+n,get(Warp));mark(SlotSyncFirst+n);mark(SlotWarpFirst+n);syncModeUi(n);}
                 }
+                syncing=false;return;
+            }
+            if(index>=TempoModeFirst && index<ParameterCount){
+                const int n=index-TempoModeFirst;
+                const int mode=getInt(index);
+                syncing=true;
+                set(SlotSyncFirst+n,mode>0?1.f:0.f);
+                set(SlotWarpFirst+n,mode==2?1.f:0.f);
+                mark(SlotSyncFirst+n);mark(SlotWarpFirst+n);
                 syncing=false;return;
             }
             if(index>=SlotSyncFirst&&index<SlotWarpFirst+4){
                 syncing=true;
                 if(index<SlotWarpFirst&&value<.5f){set(SlotWarpFirst+index-SlotSyncFirst,0);mark(SlotWarpFirst+index-SlotSyncFirst);}
                 if(index>=SlotWarpFirst&&value>=.5f){set(SlotSyncFirst+index-SlotWarpFirst,1);mark(SlotSyncFirst+index-SlotWarpFirst);}
+                syncModeUi((index-SlotSyncFirst)%4);
                 syncing=false;return;
             }
 
@@ -376,7 +440,7 @@ public:
             }
 
             if(index==LoopMode)return; // Legacy selector is inert; all four loops stay available.
-            if(index==SelectedLoop){pendingFaderSelection_.store(-1);syncing=true;setNormalised(SelectedLevel,getNormalised(ix(getInt(SelectedLoop),LEVEL)));syncing=false;mark(SelectedLoop);mark(SelectedLevel);return;}
+            if(index==SelectedLoop){screen_.selected.store(-1);pendingFaderSelection_.store(-1);syncing=true;setNormalised(SelectedLevel,getNormalised(ix(getInt(SelectedLoop),LEVEL)));syncing=false;mark(SelectedLoop);mark(SelectedLevel);return;}
             if(index==SelectedLevel){flushFaderSelection();syncing=true;int bank=getInt(SelectedLoop);
                 float db=std::min(value,faderCeiling());set(SelectedLevel,db);set(ix(bank,LEVEL),db);syncFaderUi(bank);
                 syncing=false;mark(ix(bank,LEVEL));mark(SelectedLevel);return;}
@@ -398,9 +462,18 @@ public:
         try{std::lock_guard<std::mutex> lock(prepareMutex_);auto next=std::unique_ptr<loop4::Engine>(loop4::decodeDisk(data,size,rate_.load(),4,std::filesystem::path(root_)/"Content"));adopt(*next);queueEngine(next.release());}catch(const std::exception& ex){message(std::string("Load: ")+ex.what());}
     }
     bool formatValue(int index,float value,std::string& out) override {
+        if(index==ScreenLabel||index==ScreenControl){
+            screen_.responses.fetch_or(index==ScreenLabel?1u:2u);
+            out=index==ScreenLabel?"ACTIVE ONLY":"-";
+            return true;
+        }
         if(index>=UiLevelFirst&&index<UiLevelFirst+4){char text[32];std::snprintf(text,sizeof text,"%.1f dB",double(-60.f+value*(60.f+faderCeiling())));out=text;return true;}if(index==LoopMode){out="4 loops";return true;}if(index==DiskLock){out=getBool(DiskLock)?"LOCKED":"PREFILLED";return true;}if(index==Metronome){out="DISABLED";return true;}if(index==FileStatus){std::lock_guard<std::mutex> lock(messageMutex_);out=message_;return true;}return false;}
     void process(mpc::ProcessContext& ctx) override {
         audioBlocks_.fetch_add(1,std::memory_order_release);
+        if(screen_.selected.load()>=0){
+            int n=screen_.selected.exchange(-1);
+            if(n>=0 && getBool(QFollow) && getInt(SelectedLoop)!=n)selectFromFader(n);
+        }
         flushFaderSelection();
         if(pending_.load()&&!retired_.load()&&!swapping_.test_and_set(std::memory_order_acquire)){
             if(auto* next=pending_.exchange(nullptr))retired_.store(active_.exchange(next));
@@ -443,6 +516,7 @@ public:
         double measureGrid=position.available&&t.ppqValid&&std::isfinite(t.barStartPpq)?position.beat-t.barStartPpq:gridBeat;
         auto consume=[&](int i){if(getBool(i)){set(i,0);mark(i);return true;}return false;};
         consume(RecordSelected);consume(NextLoop);
+        for(int index=UndoSelected;index<=StopSelected;++index)consume(index);
         unsigned group=groupActions_.exchange(0);
         consume(GroupPlay);consume(GroupStop);consume(RestartLoops);
         if(group&256u)e->restart(beat_);
