@@ -16,11 +16,15 @@ struct Rig {
 int main(){
  Rig h;h.tap();h.run(1000,.1f);assert(h.e.view(0).state==loop4::Recording);
  h.tap();h.run(100,.2f);assert(h.e.view(0).state==loop4::Overdub);assert(h.e.slots[0].dubWritten==100);
- h.tap();assert(h.e.view(0).state==loop4::Playing);h.run(900,.9f);
+ h.tap();assert(h.e.view(0).state==loop4::Finishing);
+ h.run(1200,.9f,false);
+ assert(h.e.view(0).state==loop4::Paused&&h.e.slots[0].dubWritten==100&&h.e.fxLocked(0));
+ h.run(899,.9f);assert(h.e.view(0).state==loop4::Finishing&&h.e.fxLocked(0));
+ h.run(1,.9f);assert(h.e.view(0).state==loop4::Playing&&!h.e.fxLocked(0));
  {auto p=h.e.pin(0);assert(p.buffer->length==1000);for(int i=0;i<1000;++i)assert(std::fabs(p.buffer->l[i]-(i<100?.3f:.1f))<1e-5);}
  assert(!h.e.slots[0].dubbing);h.run(300);double phase=h.e.slots[0].pos;
  h.tap();assert(h.e.view(0).state==loop4::Overdub);assert(h.e.slots[0].pos==phase);h.run(50,.2f);
- h.tap();assert(h.e.view(0).state==loop4::Playing);h.run(950,.9f);
+ h.tap();assert(h.e.view(0).state==loop4::Finishing);h.run(950,.9f);
  assert(h.e.slots[0].pos==phase);assert(!h.e.slots[0].dubbing);
  {auto p=h.e.pin(0);for(int i=300;i<350;++i)assert(std::fabs(p.buffer->l[i]-.3f)<1e-5);assert(std::fabs(p.buffer->l[500]-.1f)<1e-5);}
  // STOP silences just this loop; its phase continues with the shared clock.
@@ -40,7 +44,7 @@ int main(){
  // Alternate REC -> PLAY -> DUB sequence, no restart on fourth tap.
  Rig alternate;alternate.e.recordAction(0,1);alternate.tap();alternate.run(512,.1f);alternate.tap();alternate.run(1);
  assert(alternate.e.view(0).state==loop4::Playing);alternate.tap();assert(alternate.e.view(0).state==loop4::Overdub);
- alternate.run(25,.2f);alternate.tap();assert(alternate.e.view(0).state==loop4::Playing);
+ alternate.run(25,.2f);alternate.tap();assert(alternate.e.view(0).state==loop4::Finishing);
  // Fixed capture hands the NEXT sample to the first overdub, not the last recorded sample twice.
  Rig fixed;fixed.tap(loop4::Rec,1);fixed.run(16000,.1f);assert(fixed.e.slots[0].dubArmed);
  fixed.run(1,.2f);assert(fixed.e.view(0).state==loop4::Overdub&&fixed.e.slots[0].dubWritten==1);
@@ -95,6 +99,16 @@ int main(){
  HostTimeline cycle;host.cycling=true;host.cycleStartPpq=0;host.cycleEndPpq=8;
  host.ppqPos=7.968;cycle.update(host,128,8000);host.ppqPos=0;assert(!cycle.update(host,128,8000).restart);
  host.ppqPos=3;cycle.update(host,128,8000);host.ppqPos=0;assert(cycle.update(host,128,8000).restart);
+ // Play Start may temporarily lose the active flag or the loop points.
+ for(bool dropBounds:{false,true}){
+    for(bool natural:{false,true}){
+        HostTimeline h;auto sample=host;
+        sample.ppqPos=natural?7.968:3.;h.update(sample,128,8000);
+        sample.cycling=false;if(dropBounds)sample.cycleEndPpq=0;
+        sample.ppqPos=.0003;assert(h.update(sample,128,8000).restart==!natural);
+        sample.ppqPos=.0323;assert(!h.update(sample,128,8000).restart);
+    }
+ }
  // Three launches and stops commit on exactly one musical sample. No audio allocation.
  Rig group;for(int n=0;n<4;++n)group.e.import(n,source.data(),source.data(),1000,120);
  group.run(200);for(int n=0;n<3;++n)group.e.command(n,loop4::Stop,group.beat,120,4,0,0);
@@ -126,7 +140,7 @@ int main(){
  Rig handoff;for(int n=0;n<2;++n)handoff.e.import(n,source.data(),source.data(),1000,120);
  handoff.e.command(0,loop4::Rec,0,120,4,0,0);handoff.run(50,.2f);
  handoff.e.command(1,loop4::Rec,handoff.beat,120,4,0,0);
- assert(handoff.e.view(0).state==loop4::Playing&&handoff.e.view(1).state==loop4::Overdub);
+ assert(handoff.e.view(0).state==loop4::Finishing&&handoff.e.view(1).state==loop4::Overdub);
  handoff.run(50,.3f);handoff.e.command(0,loop4::Rec,handoff.beat,120,4,0,0);
  assert(handoff.e.slots[1].finishDub&&!handoff.e.slots[0].finishDub);
  handoff.run(50,.4f);handoff.e.command(0,loop4::Rec,handoff.beat,120,4,0,0);handoff.run(1000);

@@ -412,7 +412,9 @@ public:
     View view(int n)const {const auto& s=slots[n];View v;
         v.frames=s.current>=0?s.data[s.current].length:0;v.bpm=s.current>=0?s.data[s.current].bpm:120;
         v.progress=s.recording?float(s.written)/std::max(1u,s.targetLength):v.frames?float(s.pos)/v.frames:0;
-        v.state=(diskError_[n]||s.writeFailed)?DiskError:memoryLimited_[n]?MemoryFull:tooLong_[n]?TooLong:s.fxRejected?EditLocked:busy_[n]?Busy:s.armRecord||s.dubArmed?Armed:s.recording?Recording:s.dubbing?(s.finishDub?(s.singleButton?(s.stopAfter?Stopped:s.undoAfter?Finishing:Playing):Finishing):Overdub):s.current<0?Empty:s.playing?Playing:Stopped;
+        v.state=(diskError_[n]||s.writeFailed)?DiskError:memoryLimited_[n]?MemoryFull:tooLong_[n]?TooLong:s.fxRejected?EditLocked:busy_[n]?Busy:s.armRecord||s.dubArmed?Armed:s.recording?Recording:s.dubbing?
+            (!s.finishDub?Overdub:s.singleButton&&s.stopAfter?Stopped:Finishing):
+            s.current<0?Empty:s.playing?Playing:Stopped;
         if(transportIntent_[n]>=0&&s.current>=0)v.state=Armed;
         if(!clockRunning_&&!memoryLimited_[n]&&!diskError_[n]&&!s.writeFailed&&(s.playing||s.recording))v.state=Paused;
         return v;

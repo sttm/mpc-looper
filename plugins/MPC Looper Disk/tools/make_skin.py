@@ -70,9 +70,10 @@ for frame in range(256):
  if frame:d.rectangle((0,y+2,round(254*frame/255),y+9),fill=GREEN)
 progress.save(S/'progress.png')
 state=Image.new('RGB',(145,36*13),CARD);d=ImageDraw.Draw(state)
-for n,title in enumerate(('EMPTY','ARMED','RECORDING','PLAYING','STOPPED','OVERDUB','FINISHING','BUSY','TOO LONG','PAUSED','RAM LIMIT','DISK ERROR','SET NORMAL')):
+# Finishing and resource contention share a label but keep distinct state IDs.
+for n,title in enumerate(('EMPTY','ARMED','RECORDING','PLAYING','STOPPED','OVERDUB','BUSY','BUSY','TOO LONG','PAUSED','RAM LIMIT','DISK ERROR','SET NORMAL')):
  state.paste(card_material.crop((20,55,165,91)),(0,n*36))
- text(d,(0,n*36+18),title,19,RED if n in (1,2) else AMBER if n in (5,6) else GREEN if n==3 else MUTED,'lm')
+ text(d,(0,n*36+18),title,19,RED if n in (1,2) else AMBER if n==5 else GREEN if n==3 else MUTED,'lm')
 state.save(S/'states.png')
 slider=Image.new('RGB',(255,44*127),CARD);d=ImageDraw.Draw(slider)
 for f in range(127):
@@ -83,7 +84,7 @@ REC_X, REC_Y = 121, 382
 STOP_X, STOP_Y = 20, REC_Y + 150 - 90
 pedal=Image.new('RGB',(150,150*13),CARD)
 # State-to-cell mapping: green, red, amber, unlit. No colour computation on MPC.
-state_cells=[3,1,1,0,3,2,2,1,1,3,1,1,0]
+state_cells=[3,1,1,0,3,2,3,3,1,3,1,1,0]
 for n,cell in enumerate(state_cells):
  base=card_material.crop((REC_X,REC_Y-85,REC_X+150,REC_Y-85+150));mask=Image.new('L',(300,300));ImageDraw.Draw(mask).ellipse((4,4,296,296),fill=255)
  base.paste(pad_tiles[cell].resize((150,150),Image.Resampling.LANCZOS),(0,0),mask.resize((150,150),Image.Resampling.LANCZOS));pedal.paste(base,(0,n*150))

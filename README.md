@@ -1,4 +1,11 @@
-# MPC Looper 0.7.16
+# MPC Looper 0.7.18
+
+MPC Looper 0.7.18 fixes repeated **PLAY START** presses during playback. Normal sequence wraps keep longer loops running.
+
+After leaving Overdub, a gray **BUSY** indicator and an unlit pedal show that the current layer is still being completed. Global STOP pauses the pass. PLAY resumes it. Once **PLAYING** returns, Reverse, Half, Double and PLAY START are available again.
+
+For manual installation use `mpc-looper-0.7.18-mpc.zip`. Preserve your existing **Content** folder when updating. Includes ARMv7 and AArch64 builds.
+
 
 A four-loop stereo looper for live performance and production on MPC Standalone.
 Record on the MPC beat/bar grid, build layers with overdub, and take each loop
@@ -15,17 +22,17 @@ into your arrangement as a separate WAV.
 
 Requires MPC OS 3.10.1+ and External Plugin Support.
 
-MPC Looper 0.7.16 adds **Undo Selected, Clear Selected and Stop Selected** to CONTROL. Map one set of momentary pads or MIDI buttons to the selected loop. Start Rec remains available for each loop.
+MPC Looper 0.7.16 added **Undo Selected, Clear Selected and Stop Selected** to CONTROL. Map one set of momentary pads or MIDI buttons to the selected loop. Start Rec remains available for each loop.
 
 **Q4** now selects OFF, SYNC (default) or SYNC + WARP independently for each bank. Status indicators use an Info: prefix in MIDI lists.
 
 **Q-Link Follow** is optional and off by default. On Key 61, enable it in SETUP to follow bank changes on the visible LOOPS or SETUP page. It uses the onboard USB monitor and display responses. Ambiguous responses leave selection unchanged. With Follow enabled, diagnostic files in Content/QActive-*.log record up to 256 decisions per instance.
 
-**Tested on MPC Key 61 (Gen1), MPC OS 3.11.** Includes ARMv7 and AArch64 builds. For manual installation use mpc-looper-0.7.16-mpc.zip. Keep your existing Content folder when updating.
+**Tested on MPC Key 61 (Gen1), MPC OS 3.11.** Includes ARMv7 and AArch64 builds. For manual installation use mpc-looper-0.7.18-mpc.zip. Keep your existing Content folder when updating.
 
 ## Install
 
-Extract `mpc-looper-0.7.16-mpc.zip` at SD/USB root, keeping the complete folder:
+Extract `mpc-looper-0.7.18-mpc.zip` at SD/USB root, keeping the complete folder:
 
 `VST2 Plugins/sttm - VST - MPC Looper/`
 
@@ -318,7 +325,7 @@ On a fresh instance, older projects without a saved ceiling use the 0 dB maximum
 
 Published releases: https://github.com/sttm/mpc-looper/releases
 
-Version 0.7.16 is supplied as `mpc-looper-0.7.16-mpc.zip`, containing
+Version 0.7.18 is supplied as `mpc-looper-0.7.18-mpc.zip`, containing
 both ARM architectures inside the VST2 Plugins layout. Preserve the full Content folder during updates.
 
 ## 0.6.2 performance changes
